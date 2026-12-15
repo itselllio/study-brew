@@ -16,7 +16,8 @@ const T = {
   zh: {
     tag1: "值得坐一下午",
     tag2: "的咖啡馆",
-    skip: "跳过",
+    hint: "拖动地球 · 点一个城市",
+    enter: n => `进入 · ${n} 家咖啡店 →`,
     pass: "跳过",
     keep: "留下",
     keepWord: "留下",
@@ -51,7 +52,8 @@ const T = {
   en: {
     tag1: "cafés worth",
     tag2: "a whole afternoon",
-    skip: "skip",
+    hint: "drag the globe · tap a city",
+    enter: n => `enter · ${n} café${n === 1 ? "" : "s"} →`,
     pass: "skip",
     keep: "save",
     keepWord: "save",
@@ -95,14 +97,18 @@ const state = {
   routeIds: [],
   expanded: false,
   userScrolled: false,
-  pc: null
+  pc: null,
+  picked: null
 };
 
 let DATA = null;
 let LAND = null;
 let TAGS = {};
 let lock = false;
-let wantSkip = false;
+let wantEnter = false;
+let lensOn = false;
+let pinsReady = false;
+let busyUntil = 0;
 let introGen = 0;
 let introTimer = 0;
 let anim = 0;
@@ -132,10 +138,19 @@ function cityById(id) { return DATA.cities.find(c => c.id === id); }
 function cafesIn(id) { return DATA.cafes.filter(c => c.city === id); }
 function cafeById(id) { return DATA.cafes.find(c => c.id === id); }
 function noteOf(c) {
-  return state.lang === "en" ? (c.note_en || c.note_zh || "") : (c.note_zh || c.note_en || "");
+  return state.lang === "en" ? (c.note_en || "") : (c.note_zh || "");
 }
 function introOf(c) {
-  return state.lang === "en" ? (c.intro_en || c.intro_zh || "") : (c.intro_zh || c.intro_en || "");
+  return state.lang === "en" ? (c.intro_en || "") : (c.intro_zh || "");
+}
+function cafeName(c) {
+  return state.lang === "en" ? (c.name_en || c.name) : c.name;
+}
+function cafeArea(c) {
+  return state.lang === "en" ? (c.area_en || "") : (c.area || "");
+}
+function cafeAddress(c) {
+  return state.lang === "en" ? (c.address_en || "") : (c.address || "");
 }
 function tagText(c) {
   return (c.tags || []).map(k => (TAGS[k] ? TAGS[k][state.lang] : "")).filter(Boolean);
@@ -147,8 +162,9 @@ function paperFor(id) {
   return PAPERS[h % PAPERS.length];
 }
 function phHtml(c) {
-  const short = c.name.length <= 8 ? " short" : "";
-  return `<div class="ph" style="background:${paperFor(c.id)}"><span class="ph-mark">study brew</span><p class="ph-name${short}">${esc(c.name)}</p></div>`;
+  const name = cafeName(c);
+  const short = name.length <= 8 ? " short" : "";
+  return `<div class="ph" style="background:${paperFor(c.id)}"><span class="ph-mark">study brew</span><p class="ph-name${short}">${esc(name)}</p></div>`;
 }
 function readSaved() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; }
@@ -182,11 +198,12 @@ function currentCafe() {
 }
 function mapUrl(c) {
   const city = cityById(c.city);
-  if (city && city.maps === "amap") {
-    const q = encodeURIComponent(c.address || c.name);
-    return "https://uri.amap.com/search?keyword=" + q + "&city=" + encodeURIComponent(city.name_zh);
+  const name = cafeName(c);
+  const address = cafeAddress(c);
+  if (state.lang === "zh" && city && city.maps === "amap") {
+    return "https://uri.amap.com/search?keyword=" + encodeURIComponent(address || name) + "&city=" + encodeURIComponent(city.name_zh);
   }
-  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(c.name + " " + (c.address || ""));
+  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((name + " " + address).trim());
 }
 function cityName(city) {
   return state.lang === "zh" ? city.name_zh : city.name_en;
@@ -206,16 +223,15 @@ function cityPhotos(id) {
 
 /* ---------- chrome ---------- */
 function renderIntroCopy() {
-  const t = T[state.lang];
-  $("tag1").textContent = t.tag1;
-  $("tag2").textContent = t.tag2;
-  $("skipBtn").textContent = t.skip + " →";
+  const hint = $("hint");
+  if (hint) hint.textContent = T[state.lang].hint;
 }
 function renderNav() {
   const t = T[state.lang];
+  const active = state.view === "intro" ? state.picked : state.city;
   $("cities").innerHTML = DATA.cities.map(c => {
-    const label = state.lang === "zh" ? c.name_zh : c.name_en;
-    const on = c.id === state.city ? " on" : "";
+    const label = globeName(c);
+    const on = c.id === active ? " on" : "";
     return `<button type="button" class="${on}" data-city="${esc(c.id)}">${esc(label)}</button>`;
   }).join("");
   $("langBtn").innerHTML = state.lang === "zh" ? "<b>中</b> / EN" : "中 / <b>EN</b>";
@@ -227,6 +243,8 @@ function setLang(lang) {
   try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* private mode */ }
   renderIntroCopy();
   if (DATA) renderNav();
+  renderLegend();
+  if (state.view === "intro" && lensOn) showLens();
   if (state.view === "deck" && !lock) { renderDeck(); renderTray(); }
   if (state.view === "city") renderCity(false);
   if (state.pc && !lock) renderPostcard();
@@ -245,17 +263,23 @@ function lifeRoute() {
   });
   return { type: "LineString", coordinates };
 }
-function layoutGlobe() {
-  const W = cv.clientWidth;
-  const H = cv.clientHeight;
+function globeName(city) { return city.name_en; }
+function sizes() {
+  const W = homeEl.clientWidth, H = homeEl.clientHeight;
   if (W < 20 || H < 20) return false;
+  const m = W < 760;
+  const R = m ? W * 0.98 : Math.min(W * 0.4, H * 0.76);
+  const cx = W / 2;
+  const cy = m ? H * 0.5 + R * 0.8 : H * 0.5 + R * 0.62;
+  const py = m ? H * 0.42 : H * 0.47;
+  const tilt = Math.asin(Math.min(0.95, Math.max(0, (cy - py) / R))) * 180 / Math.PI;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const pad = Math.max(26, Math.min(W, H) * 0.07);
-  const R = Math.max(40, Math.min(W, H) / 2 - pad);
-  G = { W, H, R, cx: W / 2, cy: H / 2, dpr };
+  G = { W, H, R, cx, cy, tilt, mobile: m, dpr };
   cv.width = Math.round(W * dpr);
   cv.height = Math.round(H * dpr);
-  proj.scale(R).translate([G.cx, G.cy]);
+  cv.style.width = W + "px";
+  cv.style.height = H + "px";
+  proj.scale(R).translate([cx, cy]);
   return true;
 }
 function disk() { ctx.beginPath(); ctx.arc(G.cx, G.cy, G.R, 0, Math.PI * 2); }
@@ -267,9 +291,9 @@ function draw() {
   proj.rotate(rot);
   ctx.save();
   disk();
-  ctx.shadowColor = "rgba(40,35,20,.18)";
-  ctx.shadowBlur = 28;
-  ctx.shadowOffsetY = 10;
+  ctx.shadowColor = "rgba(40,35,20,.22)";
+  ctx.shadowBlur = 70;
+  ctx.shadowOffsetY = 28;
   ctx.fillStyle = "#A9BCC5";
   ctx.fill();
   ctx.restore();
@@ -304,31 +328,77 @@ function draw() {
   if (DATA) {
     ctx.beginPath();
     gpath(lifeRoute());
-    ctx.setLineDash([1.2, 6]);
+    ctx.setLineDash([1, 7]);
     ctx.lineCap = "round";
     ctx.strokeStyle = "#C2452D";
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.6;
     ctx.stroke();
     ctx.setLineDash([]);
-    const center = [-rot[0], -rot[1]];
-    DATA.cities.forEach(c => {
-      if (d3.geoDistance(c.geo, center) > Math.PI / 2 - 0.04) return;
-      const p = proj(c.geo);
-      if (!p) return;
-      ctx.beginPath();
-      ctx.arc(p[0], p[1], c.id === state.city ? 4.2 : 3, 0, Math.PI * 2);
-      ctx.fillStyle = c.id === state.city ? "#C2452D" : "#141414";
-      ctx.fill();
-    });
   }
   disk();
   ctx.strokeStyle = "rgba(50,44,32,.75)";
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1.4;
   ctx.stroke();
+  placePins();
+}
+const PIN_SVG = '<svg viewBox="0 0 18 26" aria-hidden="true"><path d="M9 0C4 0 0 4 0 9c0 6.5 9 17 9 17s9-10.5 9-17c0-5-4-9-9-9z" fill="#141414"/><circle cx="9" cy="9" r="3.3" fill="#FBFAF7"/></svg>';
+const pinEls = {};
+function buildPins() {
+  const host = $("gpins");
+  host.innerHTML = "";
+  DATA.cities.forEach((c, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    const nearEarlier = DATA.cities.slice(0, i).some(other => d3.geoDistance(other.geo, c.geo) < 0.08);
+    const faceLeft = (c.geo[0] < 0) !== nearEarlier;
+    b.className = "gpin" + (faceLeft ? " left" : "");
+    b.innerHTML = `${PIN_SVG}<span class="gl"><span class="nt">${i + 1}</span><span class="gname">${esc(globeName(c))}</span></span>`;
+    b.addEventListener("click", e => { e.stopPropagation(); selectGlobe(c.id); });
+    host.appendChild(b);
+    pinEls[c.id] = b;
+  });
+  pinsReady = true;
+}
+function placePins() {
+  if (!pinsReady || !DATA) return;
+  const center = [-rot[0], -rot[1]];
+  const lens = $("lens");
+  const lr = lensOn && lens ? lens.offsetWidth / 2 : 0;
+  const lx = lensOn && lens ? parseFloat(lens.style.left) || 0 : 0;
+  const ly = lensOn && lens ? parseFloat(lens.style.top) || 0 : 0;
+  const pts = DATA.cities.map(c => {
+    const raw = proj(c.geo);
+    return { c, el: pinEls[c.id], raw, p: raw ? raw.slice() : null };
+  });
+  for (let i = 0; i < pts.length; i++) {
+    if (!pts[i].p) continue;
+    for (let j = 0; j < i; j++) {
+      if (!pts[j].p) continue;
+      const dx = pts[i].p[0] - pts[j].p[0];
+      const dy = pts[i].p[1] - pts[j].p[1];
+      const d = Math.hypot(dx, dy);
+      if (d >= 36) continue;
+      const ux = d < 1 ? 1 : dx / d;
+      const uy = d < 1 ? 0 : dy / d;
+      const push = (36 - d) / 2;
+      pts[i].p[0] += ux * push;
+      pts[i].p[1] += uy * push;
+      pts[j].p[0] -= ux * push;
+      pts[j].p[1] -= uy * push;
+    }
+  }
+  pts.forEach(({ c, el, p, raw }) => {
+    if (!el || !p) return;
+    const visible = d3.geoDistance(c.geo, center) < Math.PI / 2 - 0.06;
+    const underLens = lensOn && raw && Math.hypot(raw[0] - lx, raw[1] - ly) < lr * 0.92;
+    el.style.left = p[0] + "px";
+    el.style.top = p[1] + "px";
+    el.classList.toggle("hidden", !visible || (lensOn && c.id === state.city) || underLens);
+  });
 }
 function targetRot(id) {
   const [lon, lat] = cityById(id).geo;
-  return [-lon, -lat, 0];
+  return [-lon, -(lat - (G.tilt || 0)), 0];
 }
 const wrapA = a => ((a + 540) % 360 + 360) % 360 - 180;
 function rotateTo(r1, ms, done) {
@@ -352,28 +422,104 @@ function rotateTo(r1, ms, done) {
   };
   anim = requestAnimationFrame(step);
 }
-function spinTo(id, ms) {
+function hideLens() {
+  const el = $("lens");
+  if (!el) return;
+  el.classList.remove("on");
+  lensOn = false;
+  placePins();
+}
+function dismissLens() {
+  if (state.view !== "intro") return;
+  if (!lensOn && !state.picked) return;
+  introGen += 1;
+  cancelAnimationFrame(anim);
+  clearTimeout(introTimer);
+  hideLens();
+  state.picked = null;
+  renderNav();
+  renderLegend();
+}
+function showLens() {
+  if (!DATA || state.view !== "intro") return;
+  const city = cityById(state.city);
+  const t = T[state.lang];
+  const lr = G.mobile ? Math.min(G.W * 0.44, 172) : Math.min(G.H * 0.31, 248);
+  const ts = G.mobile ? 34 : 48;
+  const rr = lr - ts * 0.6 - 12;
+  const ids = cityPhotos(state.city);
+  const n = ids.length ? Math.max(ids.length, G.mobile ? 12 : 16) : 0;
+  const p = proj(city.geo);
+  const lens = $("lens");
+  lens.style.left = p[0] + "px";
+  lens.style.top = p[1] + "px";
+  lens.style.setProperty("--lr", lr + "px");
+  lens.style.setProperty("--ts", ts + "px");
+  lens.style.setProperty("--rr", rr + "px");
+  let thumbs = "";
+  for (let i = 0; i < n; i++) {
+    const id = ids[i % ids.length];
+    thumbs += `<span class="thumb" style="--a:${(360 * i / n).toFixed(2)}deg;--d:${i * 32}ms"><img src="images/${esc(id)}.jpg" alt=""></span>`;
+  }
+  lens.innerHTML = `
+    <div class="disc"></div>
+    <div class="ring">${thumbs}</div>
+    <div class="lcenter">
+      <span class="nt">${DATA.cities.findIndex(c => c.id === city.id) + 1}</span>
+      <h1 class="lname">${esc(globeName(city))}</h1>
+      <div class="lsub">${esc(city.sub_en || "")}</div>
+      <button class="enter" id="enterBtn" type="button">${t.enter(cafesIn(city.id).length)}</button>
+    </div>`;
+  $("enterBtn").addEventListener("click", e => { e.stopPropagation(); finishIntro(); });
+  lensOn = true;
+  placePins();
+  requestAnimationFrame(() => requestAnimationFrame(() => lens.classList.add("on")));
+}
+function renderLegend() {
+  const el = $("legend");
+  if (!el || !DATA) return;
+  el.innerHTML = DATA.cities.map((c, i) =>
+    `${i ? '<span class="dash"></span>' : ""}<button type="button" class="${c.id === state.picked ? "on" : ""}" data-leg="${esc(c.id)}"><span class="nt">${i + 1}</span>${esc(globeName(c))}</button>`
+  ).join("");
+}
+function selectGlobe(id, ms) {
+  if (!DATA || state.view !== "intro") return;
+  if (state.picked === id && lensOn) return;
   introGen += 1;
   const gen = introGen;
+  const swapping = lensOn;
+  state.city = id;
+  state.picked = id;
+  busyUntil = performance.now() + 800;
+  hideLens();
+  renderNav();
+  renderLegend();
+  const reveal = () => {
+    if (gen !== introGen || state.view !== "intro" || state.picked !== id) return;
+    showLens();
+    renderNav();
+    renderLegend();
+  };
+  const go = () => rotateTo(targetRot(id), ms == null ? 1000 : ms, reveal);
   clearTimeout(introTimer);
-  rotateTo(targetRot(id), ms, () => {
-    if (gen !== introGen || state.view !== "intro") return;
-    introTimer = setTimeout(() => {
-      if (gen === introGen && state.view === "intro") finishIntro();
-    }, reduceMotion() ? 280 : 420);
-  });
+  if (swapping) introTimer = setTimeout(go, 180);
+  else go();
 }
 function startIntro() {
-  if (!layoutGlobe()) {
+  if (!sizes()) {
     requestAnimationFrame(startIntro);
     return;
   }
-  const dest = targetRot(state.city);
+  if (!pinsReady) buildPins();
+  state.picked = null;
+  hideLens();
+  renderNav();
+  renderLegend();
   const reduce = reduceMotion();
-  rot = reduce ? dest.slice() : [dest[0] + 76, dest[1] * 0.25 + 10, 0];
+  const dest = targetRot(state.city);
+  rot = reduce ? dest.slice() : [dest[0] + 70, -8, 0];
   draw();
-  cv.classList.add("is-on");
-  spinTo(state.city, reduce ? 0 : 1500);
+  if (!reduce) rotateTo(dest, 1100);
 }
 function finishIntro() {
   if (!DATA || state.view !== "intro") return;
@@ -383,6 +529,7 @@ function finishIntro() {
   clearTimeout(introTimer);
   const intro = $("intro");
   const deck = $("deck");
+  hideLens();
   intro.classList.add("is-leaving");
   deck.hidden = false;
   renderNav();
@@ -398,14 +545,19 @@ function selectCity(id) {
   if (!DATA) return;
   state.city = id;
   renderNav();
-  if (state.view === "intro") spinTo(id, reduceMotion() ? 0 : 800);
-  else if (state.view === "deck") { renderDeck(); renderTray(); }
-  else enterCity(id);
+  if (state.view === "deck") { renderDeck(); renderTray(); }
+  else if (state.view === "city") enterCity(id);
 }
 function cycleCity(dir) {
   const ids = DATA.cities.map(c => c.id);
-  const i = ids.indexOf(state.city);
-  selectCity(ids[(i + dir + ids.length) % ids.length]);
+  const i = Math.max(0, ids.indexOf(state.city));
+  const next = ids[(i + dir + ids.length) % ids.length];
+  if (state.view !== "intro") { selectCity(next); return; }
+  if (lensOn || state.picked) selectGlobe(next);
+  else {
+    state.city = next;
+    rotateTo(targetRot(next), reduceMotion() ? 0 : 900);
+  }
 }
 
 /* ---------- deck ---------- */
@@ -463,7 +615,7 @@ function photoCard(c, depth) {
     ? `<span class="stamp stamp-pass">${esc(T[state.lang].pass)}</span><span class="stamp stamp-keep">${esc(T[state.lang].keep)}</span>`
     : "";
   return `<article class="swipe${top ? " is-top" : ""}${src ? "" : " is-plain"}" style="--i:${depth}" data-id="${esc(c.id)}">${
-    src ? `<img src="${src}" alt="${esc(c.name)}" draggable="false">` : phHtml(c)
+    src ? `<img src="${src}" alt="${esc(cafeName(c))}" draggable="false">` : phHtml(c)
   }${stamps}</article>`;
 }
 function metaHtml(c) {
@@ -472,8 +624,10 @@ function metaHtml(c) {
   const tags = tagText(c);
   const bits = tags.slice();
   if (isSaved(c)) bits.push(t.inList);
-  return `<p class="swipe-area">${esc(c.area || "")}</p>
-    <h2 class="swipe-name">${esc(c.name)}</h2>
+  const name = cafeName(c);
+  const area = cafeArea(c);
+  return `<p class="swipe-area">${esc(area)}</p>
+    <h2 class="swipe-name">${esc(name)}</h2>
     <p class="swipe-note">${note ? esc(note) : "&nbsp;"}</p>
     <p class="swipe-tags">${bits.length ? esc(bits.join(" / ")) : "&nbsp;"}</p>`;
 }
@@ -594,7 +748,7 @@ function renderTray() {
     </div>
     <div class="tray-body">
       ${items.length ? `<ul class="tray-list">${items.map(c => `<li>
-        <button type="button" data-tray="open" data-id="${esc(c.id)}"><span class="tray-name">${esc(c.name)}</span><span class="tray-area">${esc(c.area || "")}</span></button>
+        <button type="button" data-tray="open" data-id="${esc(c.id)}"><span class="tray-name">${esc(cafeName(c))}</span><span class="tray-area">${esc(cafeArea(c))}</span></button>
         <button type="button" class="tray-x" data-tray="remove" data-id="${esc(c.id)}" aria-label="${esc(t.remove)}">×</button>
       </li>`).join("")}</ul>` : `<p class="tray-empty">${esc(t.emptyList)}</p>`}
     </div>`;
@@ -647,14 +801,16 @@ function renderPostcard() {
   const src = photoSrc(cafe);
   const root = $("postcard");
   root.classList.toggle("is-plain", !src);
-  const long = cafe.name.length > 16 ? " long" : "";
+  const name = cafeName(cafe);
+  const area = cafeArea(cafe);
+  const long = name.length > 16 ? " long" : "";
   root.innerHTML = `
     <button type="button" class="pc-close" data-pc="close">${esc(t.close)}</button>
-    <div class="pc-media">${src ? `<img src="${src}" alt="${esc(cafe.name)}">` : phHtml(cafe)}</div>
+    <div class="pc-media">${src ? `<img src="${src}" alt="${esc(name)}">` : phHtml(cafe)}</div>
     ${src ? `<div class="pc-shade"></div>` : ""}
     <div class="pc-copy">
-      ${cafe.area ? `<p class="pc-area">${esc(cafe.area)}</p>` : ""}
-      <h2 class="pc-name${long}">${esc(cafe.name)}</h2>
+      ${area ? `<p class="pc-area">${esc(area)}</p>` : ""}
+      <h2 class="pc-name${long}">${esc(name)}</h2>
       ${note ? `<p class="pc-note">${esc(note)}</p>` : ""}
       ${intro ? `<p class="pc-intro">${esc(intro)}</p>` : ""}
       <div class="pc-row">
@@ -752,7 +908,7 @@ function renderMarkers(resetView) {
     const onRoute = routed.has(c.id);
     const tags = tagText(c);
     const m = L.marker([c.lat, c.lng], { icon: pinIcon(n, false, onRoute) });
-    m.bindTooltip(`<b>${esc(c.name)}</b>${tags.length ? `<small>${esc(tags.join(" / "))}</small>` : ""}`, {
+    m.bindTooltip(`<b>${esc(cafeName(c))}</b>${tags.length ? `<small>${esc(tags.join(" / "))}</small>` : ""}`, {
       permanent: true, direction: "right", offset: [18, 0], className: "lbl", interactive: false
     });
     m.on("click", () => {
@@ -792,12 +948,12 @@ function renderList() {
       const note = noteOf(x);
       const ph = photoSrc(x);
       return `<article class="card${routed.has(x.id) ? " route" : ""}" data-id="${esc(x.id)}">
-        ${ph ? `<div class="card-photo"><img src="${ph}" alt="${esc(x.name)}" loading="lazy"></div>` : ""}
-        <div class="top"><span class="nt">${i + 1}</span><h2 class="name">${esc(x.name)}</h2></div>
-        ${x.area ? `<div class="area">${esc(x.area)}</div>` : ""}
+        ${ph ? `<div class="card-photo"><img src="${ph}" alt="${esc(cafeName(x))}" loading="lazy"></div>` : ""}
+        <div class="top"><span class="nt">${i + 1}</span><h2 class="name">${esc(cafeName(x))}</h2></div>
+        ${cafeArea(x) ? `<div class="area">${esc(cafeArea(x))}</div>` : ""}
         ${note ? `<p class="note">${esc(note)}</p>` : ""}
         ${tags.length ? `<div class="tags">${esc(tags.join(" / "))}</div>` : ""}
-        <div class="addr">${esc(x.address || "")}</div>
+        <div class="addr">${esc(cafeAddress(x))}</div>
         <a class="maplink" href="${mapUrl(x)}" target="_blank" rel="noopener">${esc(t.map)}</a>
       </article>`;
     }).join("")}
@@ -903,21 +1059,37 @@ function showDeck(id) {
 }
 
 /* ---------- events ---------- */
+function showGlobe() {
+  if (state.pc) closePostcard();
+  closeLB();
+  cancelAnimationFrame(anim);
+  state.view = "intro";
+  appEl.hidden = true;
+  $("deck").hidden = true;
+  const intro = $("intro");
+  intro.hidden = false;
+  intro.classList.remove("is-leaving");
+  renderNav();
+  renderIntroCopy();
+  state.picked = null;
+  hideLens();
+  sizes();
+  rot = targetRot(state.city);
+  draw();
+  renderLegend();
+}
 function bind() {
-  $("skipBtn").addEventListener("click", () => {
-    if (!DATA) { wantSkip = true; return; }
-    finishIntro();
-  });
   $("homeBtn").addEventListener("click", () => {
     if (state.pc) { closePostcard(); return; }
     if (!$("lightbox").hidden) { closeLB(); return; }
-    if (state.view === "intro") finishIntro();
-    else if (state.view === "city") showDeck(state.city);
+    if (state.view !== "intro") showGlobe();
   });
   $("langBtn").addEventListener("click", () => setLang(state.lang === "zh" ? "en" : "zh"));
   $("cities").addEventListener("click", e => {
     const b = e.target.closest("[data-city]");
-    if (b) selectCity(b.dataset.city);
+    if (!b) return;
+    if (state.view === "intro") selectGlobe(b.dataset.city);
+    else selectCity(b.dataset.city);
   });
   $("actions").addEventListener("click", e => {
     const b = e.target.closest("[data-act]");
@@ -1009,7 +1181,7 @@ function bind() {
     if (e.key === "Escape") {
       if (lbOpen) { closeLB(); return; }
       if (state.pc) { closePostcard(); return; }
-      if (state.view === "intro") finishIntro();
+      if (state.view === "intro" && (lensOn || state.picked)) dismissLens();
       return;
     }
     if (lbOpen) {
@@ -1023,9 +1195,9 @@ function bind() {
       return;
     }
     if (state.view === "intro") {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); finishIntro(); }
-      if (e.key === "ArrowRight") cycleCity(1);
-      if (e.key === "ArrowLeft") cycleCity(-1);
+      if (e.key === "Enter" && lensOn) { e.preventDefault(); finishIntro(); }
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") cycleCity(1);
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") cycleCity(-1);
       return;
     }
     if (state.view !== "deck") return;
@@ -1036,10 +1208,58 @@ function bind() {
       if (c) openPostcard(cafesIn(state.city).map(x => x.id), c.id);
     }
   });
-  window.addEventListener("resize", () => {
-    if (state.view === "intro") { layoutGlobe(); draw(); }
-    else if (state.view === "city" && map) map.invalidateSize();
+  $("legend").addEventListener("click", e => {
+    const b = e.target.closest("[data-leg]");
+    if (b && state.view === "intro") selectGlobe(b.dataset.leg);
   });
+  let wheelAcc = 0;
+  homeEl.addEventListener("wheel", e => {
+    if (state.view !== "intro") return;
+    e.preventDefault();
+    wheelAcc += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (Math.abs(wheelAcc) > 60) {
+      if (performance.now() >= busyUntil) cycleCity(wheelAcc > 0 ? 1 : -1);
+      wheelAcc = 0;
+    }
+  }, { passive: false });
+  window.addEventListener("resize", () => {
+    if (state.view === "intro") {
+      sizes();
+      if (lensOn) { rot = targetRot(state.city); draw(); showLens(); }
+      else draw();
+    } else if (state.view === "city" && map) map.invalidateSize();
+  });
+  let globeDrag = null;
+  cv.addEventListener("pointerdown", e => {
+    if (state.view !== "intro" || e.button > 0) return;
+    cancelAnimationFrame(anim);
+    introGen += 1;
+    globeDrag = { x: e.clientX, y: e.clientY, r: rot.slice(), moved: false, pid: e.pointerId };
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener("pointermove", e => {
+    if (!globeDrag || e.pointerId !== globeDrag.pid) return;
+    const dx = e.clientX - globeDrag.x;
+    const dy = e.clientY - globeDrag.y;
+    if (!globeDrag.moved && Math.hypot(dx, dy) > 4) {
+      globeDrag.moved = true;
+      dismissLens();
+      cv.classList.add("dragging");
+    }
+    if (!globeDrag.moved || !G.R) return;
+    const k = 57.3 / G.R;
+    rot = [globeDrag.r[0] + dx * k, Math.max(-80, Math.min(80, globeDrag.r[1] - dy * k)), 0];
+    draw();
+  });
+  const endGlobe = e => {
+    if (!globeDrag || e.pointerId !== globeDrag.pid) return;
+    const moved = globeDrag.moved;
+    globeDrag = null;
+    cv.classList.remove("dragging");
+    if (!moved && state.view === "intro" && (lensOn || state.picked)) dismissLens();
+  };
+  cv.addEventListener("pointerup", endGlobe);
+  cv.addEventListener("pointercancel", endGlobe);
 }
 
 function prepareLand(land) {
@@ -1069,23 +1289,15 @@ async function boot() {
     LAND = landRes.ok ? prepareLand(await landRes.json()) : null;
   } catch (err) {
     const t = T[state.lang];
-    $("tag1").textContent = t.loadErr1;
-    $("tag2").textContent = t.loadErr2;
-    $("skipBtn").hidden = true;
+    const hint = $("hint");
+    if (hint) hint.textContent = t.loadErr1 + " · " + t.loadErr2;
     return;
   }
   if (!cityById(state.city) && DATA.cities[0]) state.city = DATA.cities[0].id;
   renderNav();
-  if (wantSkip || reduceMotion()) {
-    /* Reduced motion still shows the settled globe, briefly, then the deck. */
-    if (reduceMotion() && !wantSkip) {
-      layoutGlobe();
-      rot = targetRot(state.city);
-      draw();
-      cv.classList.add("is-on");
-      setTimeout(finishIntro, 700);
-    } else finishIntro();
-  } else startIntro();
+  renderIntroCopy();
+  if (wantEnter) finishIntro();
+  else startIntro();
 }
 
 boot();

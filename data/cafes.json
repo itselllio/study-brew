@@ -144,7 +144,10 @@
       "note_zh": "一家邻居小店，开在了所有邻居附近",
       "note_en": "A little neighborhood shop that opened right next to all its neighbors",
       "tags": [],
-      "photo": "neighborhood"
+      "photo": "neighborhood",
+      "name_en": "neighborhood coffee",
+      "area_en": "Shangcheng District",
+      "address_en": "52 Feiyunjiang Rd, Shangcheng District, Hangzhou"
     },
     {
       "id": "ping",
@@ -157,7 +160,10 @@
       "note_zh": "",
       "note_en": "",
       "tags": [],
-      "photo": ""
+      "photo": "",
+      "name_en": "Pingkafei (平咖啡)",
+      "area_en": "Shangcheng District",
+      "address_en": "20 m east of Zi'an Lane and Tianxianmiao Rd, Shangcheng District, Hangzhou"
     },
     {
       "id": "blackrainbow",
@@ -172,7 +178,10 @@
       "tags": [
         "dessert"
       ],
-      "photo": "p8"
+      "photo": "p8",
+      "name_en": "Black Rainbow",
+      "area_en": "Gongshu District",
+      "address_en": "252 Tiyuchang Rd, Gongshu District, Hangzhou"
     },
     {
       "id": "kuyu",
@@ -187,7 +196,10 @@
       "tags": [
         "dessert"
       ],
-      "photo": "p16"
+      "photo": "p16",
+      "name_en": "Kuyu (苦雨)",
+      "area_en": "Gongshu District",
+      "address_en": "2F, 115 Fengdeng St, Gongshu District, Hangzhou"
     },
     {
       "id": "mofu",
@@ -202,7 +214,10 @@
       "tags": [
         "dessert"
       ],
-      "photo": "p7"
+      "photo": "p7",
+      "name_en": "Mofu Tianpinwu (茉芙甜品屋)",
+      "area_en": "Xihu District",
+      "address_en": "128 Xixi Rd, Xihu District, Hangzhou"
     },
     {
       "id": "huiyu",
@@ -215,7 +230,10 @@
       "note_zh": "",
       "note_en": "",
       "tags": [],
-      "photo": ""
+      "photo": "",
+      "name_en": "Huiyu Dongdong (会与咚咚)",
+      "area_en": "Gongshu District",
+      "address_en": "176-1 Zhongshan North Rd, Gongshu District, Hangzhou"
     },
     {
       "id": "shenmegui",
@@ -228,7 +246,10 @@
       "note_zh": "你很美味",
       "note_en": "Their motto, roughly: “you're delicious”",
       "tags": [],
-      "photo": "shenmegui"
+      "photo": "shenmegui",
+      "name_en": "Shenmegui (什么鬼)",
+      "area_en": "Shangcheng District",
+      "address_en": "15 Hedongxia, Doufu No. 1 Bridge, Shangcheng District, Hangzhou"
     },
     {
       "id": "sanbu",
@@ -241,7 +262,10 @@
       "note_zh": "Shall we talk together tonight?",
       "note_en": "Shall we talk together tonight?",
       "tags": [],
-      "photo": ""
+      "photo": "",
+      "name_en": "Sanbuqu (散步去)",
+      "area_en": "Xihu District",
+      "address_en": "42 Xingzhou St, Xihu District, Hangzhou"
     },
     {
       "id": "orijin",
@@ -258,7 +282,10 @@
         "bakery",
         "newspot"
       ],
-      "photo": ""
+      "photo": "",
+      "name_en": "Orijin Bakery",
+      "area_en": "Ann Arbor · Downtown",
+      "address_en": "617 E Liberty St, Ann Arbor, MI 48104"
     },
     {
       "id": "unitea",
@@ -273,7 +300,10 @@
       "tags": [
         "matcha"
       ],
-      "photo": "p14"
+      "photo": "p14",
+      "name_en": "unitea café",
+      "area_en": "Ann Arbor · Near Central Campus",
+      "address_en": "522 E William St, Ann Arbor, MI 48104"
     },
     {
       "id": "toastique",
@@ -288,7 +318,10 @@
       "tags": [
         "brunch"
       ],
-      "photo": "p15"
+      "photo": "p15",
+      "name_en": "Toastique",
+      "area_en": "Ann Arbor · Downtown",
+      "address_en": "200 E Washington St, Ann Arbor, MI 48104"
     },
     {
       "id": "dough",
@@ -304,7 +337,10 @@
         "matcha",
         "bakery"
       ],
-      "photo": ""
+      "photo": "",
+      "name_en": "Dough Objects",
+      "area_en": "Ann Arbor · South University",
+      "address_en": "1116 S University Ave Ste A, Ann Arbor, MI 48104"
     },
     {
       "id": "moka",
@@ -317,7 +353,10 @@
       "note_zh": "",
       "note_en": "",
       "tags": [],
-      "photo": ""
+      "photo": "",
+      "name_en": "Moka & Co",
+      "area_en": "Ann Arbor · Main Street",
+      "address_en": "333 S Main St, Ann Arbor, MI 48104"
     },
     {
       "id": "kenz",
@@ -330,7 +369,10 @@
       "note_zh": "",
       "note_en": "",
       "tags": [],
-      "photo": ""
+      "photo": "",
+      "name_en": "Kenz Coffee House",
+      "area_en": "Canton",
+      "address_en": "42456 Cherry Hill Rd, Canton Township, MI 48187"
     },
     {
       "id": "devocion",
@@ -345,7 +387,10 @@
       "tags": [
         "plants"
       ],
-      "photo": "p6"
+      "photo": "p6",
+      "name_en": "Devoción",
+      "area_en": "Williamsburg, Brooklyn",
+      "address_en": "148 Grand St, Brooklyn, NY 11249"
     },
     {
       "id": "fasttimes",
@@ -360,7 +405,10 @@
       "tags": [
         "design"
       ],
-      "photo": ""
+      "photo": "",
+      "name_en": "Fast Times",
+      "area_en": "SoHo",
+      "address_en": "486 Broadway, New York, NY 10013"
     },
     {
       "id": "leondore",
@@ -373,7 +421,10 @@
       "note_zh": "",
       "note_en": "",
       "tags": [],
-      "photo": "p10"
+      "photo": "p10",
+      "name_en": "Cafe Leon Dore",
+      "area_en": "Nolita",
+      "address_en": "214 Mulberry St, New York, NY 10012"
     },
     {
       "id": "lacabra",
@@ -386,7 +437,10 @@
       "note_zh": "",
       "note_en": "",
       "tags": [],
-      "photo": ""
+      "photo": "",
+      "name_en": "La Cabra",
+      "area_en": "NoHo",
+      "address_en": "284 Lafayette St, New York, NY 10012"
     },
     {
       "id": "remi",
@@ -399,7 +453,10 @@
       "note_zh": "",
       "note_en": "",
       "tags": [],
-      "photo": ""
+      "photo": "",
+      "name_en": "Remi Flower Coffee",
+      "area_en": "Financial District",
+      "address_en": "130 William St, New York, NY 10038"
     },
     {
       "id": "watchhouse",
@@ -412,7 +469,10 @@
       "note_zh": "很有《绯闻女孩》的上东区氛围",
       "note_en": "Pure 'Gossip Girl' energy in Midtown East",
       "tags": [],
-      "photo": ""
+      "photo": "",
+      "name_en": "Watchhouse",
+      "area_en": "Midtown East",
+      "address_en": "139 E 57th St, New York, NY 10022"
     },
     {
       "id": "maru",
@@ -425,7 +485,10 @@
       "note_zh": "来自 LA 的爱！",
       "note_en": "Love from LA!",
       "tags": [],
-      "photo": "p11"
+      "photo": "p11",
+      "name_en": "Maru Coffee",
+      "area_en": "Williamsburg, Brooklyn",
+      "address_en": "320 Wythe Ave, Brooklyn, NY 11249"
     },
     {
       "id": "sey",
@@ -438,7 +501,10 @@
       "note_zh": "",
       "note_en": "",
       "tags": [],
-      "photo": "p13"
+      "photo": "p13",
+      "name_en": "Sey",
+      "area_en": "Bushwick, Brooklyn",
+      "address_en": "18 Grattan St, Brooklyn, NY 11206"
     }
   ]
 }

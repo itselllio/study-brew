@@ -16,7 +16,7 @@ const T = {
   zh: {
     tag1: "值得坐一下午",
     tag2: "的咖啡馆",
-    skip: "跳过",
+    enter: "进入",
     pass: "跳过",
     keep: "留下",
     keepWord: "留下",
@@ -51,7 +51,7 @@ const T = {
   en: {
     tag1: "cafés worth",
     tag2: "a whole afternoon",
-    skip: "skip",
+    enter: "enter",
     pass: "skip",
     keep: "save",
     keepWord: "save",
@@ -102,7 +102,8 @@ let DATA = null;
 let LAND = null;
 let TAGS = {};
 let lock = false;
-let wantSkip = false;
+let wantEnter = false;
+let cityPts = [];
 let introGen = 0;
 let introTimer = 0;
 let anim = 0;
@@ -132,10 +133,19 @@ function cityById(id) { return DATA.cities.find(c => c.id === id); }
 function cafesIn(id) { return DATA.cafes.filter(c => c.city === id); }
 function cafeById(id) { return DATA.cafes.find(c => c.id === id); }
 function noteOf(c) {
-  return state.lang === "en" ? (c.note_en || c.note_zh || "") : (c.note_zh || c.note_en || "");
+  return state.lang === "en" ? (c.note_en || "") : (c.note_zh || "");
 }
 function introOf(c) {
-  return state.lang === "en" ? (c.intro_en || c.intro_zh || "") : (c.intro_zh || c.intro_en || "");
+  return state.lang === "en" ? (c.intro_en || "") : (c.intro_zh || "");
+}
+function cafeName(c) {
+  return state.lang === "en" ? (c.name_en || c.name) : c.name;
+}
+function cafeArea(c) {
+  return state.lang === "en" ? (c.area_en || "") : (c.area || "");
+}
+function cafeAddress(c) {
+  return state.lang === "en" ? (c.address_en || "") : (c.address || "");
 }
 function tagText(c) {
   return (c.tags || []).map(k => (TAGS[k] ? TAGS[k][state.lang] : "")).filter(Boolean);
@@ -147,8 +157,9 @@ function paperFor(id) {
   return PAPERS[h % PAPERS.length];
 }
 function phHtml(c) {
-  const short = c.name.length <= 8 ? " short" : "";
-  return `<div class="ph" style="background:${paperFor(c.id)}"><span class="ph-mark">study brew</span><p class="ph-name${short}">${esc(c.name)}</p></div>`;
+  const name = cafeName(c);
+  const short = name.length <= 8 ? " short" : "";
+  return `<div class="ph" style="background:${paperFor(c.id)}"><span class="ph-mark">study brew</span><p class="ph-name${short}">${esc(name)}</p></div>`;
 }
 function readSaved() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; }
@@ -182,11 +193,12 @@ function currentCafe() {
 }
 function mapUrl(c) {
   const city = cityById(c.city);
-  if (city && city.maps === "amap") {
-    const q = encodeURIComponent(c.address || c.name);
-    return "https://uri.amap.com/search?keyword=" + q + "&city=" + encodeURIComponent(city.name_zh);
+  const name = cafeName(c);
+  const address = cafeAddress(c);
+  if (state.lang === "zh" && city && city.maps === "amap") {
+    return "https://uri.amap.com/search?keyword=" + encodeURIComponent(address || name) + "&city=" + encodeURIComponent(city.name_zh);
   }
-  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(c.name + " " + (c.address || ""));
+  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((name + " " + address).trim());
 }
 function cityName(city) {
   return state.lang === "zh" ? city.name_zh : city.name_en;
@@ -209,7 +221,8 @@ function renderIntroCopy() {
   const t = T[state.lang];
   $("tag1").textContent = t.tag1;
   $("tag2").textContent = t.tag2;
-  $("skipBtn").textContent = t.skip + " →";
+  const enter = $("enterBtn");
+  if (enter) enter.textContent = t.enter;
 }
 function renderNav() {
   const t = T[state.lang];
@@ -227,6 +240,7 @@ function setLang(lang) {
   try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* private mode */ }
   renderIntroCopy();
   if (DATA) renderNav();
+  if (state.view === "intro") showLens();
   if (state.view === "deck" && !lock) { renderDeck(); renderTray(); }
   if (state.view === "city") renderCity(false);
   if (state.pc && !lock) renderPostcard();
@@ -311,10 +325,12 @@ function draw() {
     ctx.stroke();
     ctx.setLineDash([]);
     const center = [-rot[0], -rot[1]];
+    cityPts = [];
     DATA.cities.forEach(c => {
       if (d3.geoDistance(c.geo, center) > Math.PI / 2 - 0.04) return;
       const p = proj(c.geo);
       if (!p) return;
+      cityPts.push({ id: c.id, x: p[0], y: p[1] });
       ctx.beginPath();
       ctx.arc(p[0], p[1], c.id === state.city ? 4.2 : 3, 0, Math.PI * 2);
       ctx.fillStyle = c.id === state.city ? "#C2452D" : "#141414";
@@ -356,12 +372,33 @@ function spinTo(id, ms) {
   introGen += 1;
   const gen = introGen;
   clearTimeout(introTimer);
+  hideLens();
   rotateTo(targetRot(id), ms, () => {
     if (gen !== introGen || state.view !== "intro") return;
-    introTimer = setTimeout(() => {
-      if (gen === introGen && state.view === "intro") finishIntro();
-    }, reduceMotion() ? 280 : 420);
+    showLens();
   });
+}
+function hideLens() {
+  const el = $("lens");
+  if (!el) return;
+  el.classList.remove("on");
+  el.hidden = true;
+}
+function showLens() {
+  if (!DATA || state.view !== "intro") return;
+  const city = cityById(state.city);
+  $("lensName").textContent = cityName(city);
+  $("lensCap").textContent = cityCaption(city);
+  const photos = cityPhotos(state.city).slice(0, 8);
+  $("lensRing").innerHTML = photos.map((id, i) => {
+    const ang = (Math.PI * 2 * i / photos.length) - Math.PI / 2;
+    const x = 50 + Math.cos(ang) * 42;
+    const y = 50 + Math.sin(ang) * 42;
+    return `<img src="images/${esc(id)}.jpg" alt="" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%">`;
+  }).join("");
+  const el = $("lens");
+  el.hidden = false;
+  requestAnimationFrame(() => el.classList.add("on"));
 }
 function startIntro() {
   if (!layoutGlobe()) {
@@ -383,6 +420,7 @@ function finishIntro() {
   clearTimeout(introTimer);
   const intro = $("intro");
   const deck = $("deck");
+  hideLens();
   intro.classList.add("is-leaving");
   deck.hidden = false;
   renderNav();
@@ -394,18 +432,26 @@ function finishIntro() {
     intro.classList.remove("is-leaving");
   }, 480);
 }
-function selectCity(id) {
+function focusCity(id) {
   if (!DATA) return;
   state.city = id;
   renderNav();
   if (state.view === "intro") spinTo(id, reduceMotion() ? 0 : 800);
+}
+function selectCity(id) {
+  if (!DATA) return;
+  state.city = id;
+  renderNav();
+  if (state.view === "intro") finishIntro();
   else if (state.view === "deck") { renderDeck(); renderTray(); }
   else enterCity(id);
 }
 function cycleCity(dir) {
   const ids = DATA.cities.map(c => c.id);
   const i = ids.indexOf(state.city);
-  selectCity(ids[(i + dir + ids.length) % ids.length]);
+  const next = ids[(i + dir + ids.length) % ids.length];
+  if (state.view === "intro") focusCity(next);
+  else selectCity(next);
 }
 
 /* ---------- deck ---------- */
@@ -463,7 +509,7 @@ function photoCard(c, depth) {
     ? `<span class="stamp stamp-pass">${esc(T[state.lang].pass)}</span><span class="stamp stamp-keep">${esc(T[state.lang].keep)}</span>`
     : "";
   return `<article class="swipe${top ? " is-top" : ""}${src ? "" : " is-plain"}" style="--i:${depth}" data-id="${esc(c.id)}">${
-    src ? `<img src="${src}" alt="${esc(c.name)}" draggable="false">` : phHtml(c)
+    src ? `<img src="${src}" alt="${esc(cafeName(c))}" draggable="false">` : phHtml(c)
   }${stamps}</article>`;
 }
 function metaHtml(c) {
@@ -472,8 +518,10 @@ function metaHtml(c) {
   const tags = tagText(c);
   const bits = tags.slice();
   if (isSaved(c)) bits.push(t.inList);
-  return `<p class="swipe-area">${esc(c.area || "")}</p>
-    <h2 class="swipe-name">${esc(c.name)}</h2>
+  const name = cafeName(c);
+  const area = cafeArea(c);
+  return `<p class="swipe-area">${esc(area)}</p>
+    <h2 class="swipe-name">${esc(name)}</h2>
     <p class="swipe-note">${note ? esc(note) : "&nbsp;"}</p>
     <p class="swipe-tags">${bits.length ? esc(bits.join(" / ")) : "&nbsp;"}</p>`;
 }
@@ -594,7 +642,7 @@ function renderTray() {
     </div>
     <div class="tray-body">
       ${items.length ? `<ul class="tray-list">${items.map(c => `<li>
-        <button type="button" data-tray="open" data-id="${esc(c.id)}"><span class="tray-name">${esc(c.name)}</span><span class="tray-area">${esc(c.area || "")}</span></button>
+        <button type="button" data-tray="open" data-id="${esc(c.id)}"><span class="tray-name">${esc(cafeName(c))}</span><span class="tray-area">${esc(cafeArea(c))}</span></button>
         <button type="button" class="tray-x" data-tray="remove" data-id="${esc(c.id)}" aria-label="${esc(t.remove)}">×</button>
       </li>`).join("")}</ul>` : `<p class="tray-empty">${esc(t.emptyList)}</p>`}
     </div>`;
@@ -647,14 +695,16 @@ function renderPostcard() {
   const src = photoSrc(cafe);
   const root = $("postcard");
   root.classList.toggle("is-plain", !src);
-  const long = cafe.name.length > 16 ? " long" : "";
+  const name = cafeName(cafe);
+  const area = cafeArea(cafe);
+  const long = name.length > 16 ? " long" : "";
   root.innerHTML = `
     <button type="button" class="pc-close" data-pc="close">${esc(t.close)}</button>
-    <div class="pc-media">${src ? `<img src="${src}" alt="${esc(cafe.name)}">` : phHtml(cafe)}</div>
+    <div class="pc-media">${src ? `<img src="${src}" alt="${esc(name)}">` : phHtml(cafe)}</div>
     ${src ? `<div class="pc-shade"></div>` : ""}
     <div class="pc-copy">
-      ${cafe.area ? `<p class="pc-area">${esc(cafe.area)}</p>` : ""}
-      <h2 class="pc-name${long}">${esc(cafe.name)}</h2>
+      ${area ? `<p class="pc-area">${esc(area)}</p>` : ""}
+      <h2 class="pc-name${long}">${esc(name)}</h2>
       ${note ? `<p class="pc-note">${esc(note)}</p>` : ""}
       ${intro ? `<p class="pc-intro">${esc(intro)}</p>` : ""}
       <div class="pc-row">
@@ -752,7 +802,7 @@ function renderMarkers(resetView) {
     const onRoute = routed.has(c.id);
     const tags = tagText(c);
     const m = L.marker([c.lat, c.lng], { icon: pinIcon(n, false, onRoute) });
-    m.bindTooltip(`<b>${esc(c.name)}</b>${tags.length ? `<small>${esc(tags.join(" / "))}</small>` : ""}`, {
+    m.bindTooltip(`<b>${esc(cafeName(c))}</b>${tags.length ? `<small>${esc(tags.join(" / "))}</small>` : ""}`, {
       permanent: true, direction: "right", offset: [18, 0], className: "lbl", interactive: false
     });
     m.on("click", () => {
@@ -792,12 +842,12 @@ function renderList() {
       const note = noteOf(x);
       const ph = photoSrc(x);
       return `<article class="card${routed.has(x.id) ? " route" : ""}" data-id="${esc(x.id)}">
-        ${ph ? `<div class="card-photo"><img src="${ph}" alt="${esc(x.name)}" loading="lazy"></div>` : ""}
-        <div class="top"><span class="nt">${i + 1}</span><h2 class="name">${esc(x.name)}</h2></div>
-        ${x.area ? `<div class="area">${esc(x.area)}</div>` : ""}
+        ${ph ? `<div class="card-photo"><img src="${ph}" alt="${esc(cafeName(x))}" loading="lazy"></div>` : ""}
+        <div class="top"><span class="nt">${i + 1}</span><h2 class="name">${esc(cafeName(x))}</h2></div>
+        ${cafeArea(x) ? `<div class="area">${esc(cafeArea(x))}</div>` : ""}
         ${note ? `<p class="note">${esc(note)}</p>` : ""}
         ${tags.length ? `<div class="tags">${esc(tags.join(" / "))}</div>` : ""}
-        <div class="addr">${esc(x.address || "")}</div>
+        <div class="addr">${esc(cafeAddress(x))}</div>
         <a class="maplink" href="${mapUrl(x)}" target="_blank" rel="noopener">${esc(t.map)}</a>
       </article>`;
     }).join("")}
@@ -904,15 +954,14 @@ function showDeck(id) {
 
 /* ---------- events ---------- */
 function bind() {
-  $("skipBtn").addEventListener("click", () => {
-    if (!DATA) { wantSkip = true; return; }
+  $("enterBtn").addEventListener("click", () => {
+    if (!DATA) { wantEnter = true; return; }
     finishIntro();
   });
   $("homeBtn").addEventListener("click", () => {
     if (state.pc) { closePostcard(); return; }
     if (!$("lightbox").hidden) { closeLB(); return; }
-    if (state.view === "intro") finishIntro();
-    else if (state.view === "city") showDeck(state.city);
+    if (state.view === "city") showDeck(state.city);
   });
   $("langBtn").addEventListener("click", () => setLang(state.lang === "zh" ? "en" : "zh"));
   $("cities").addEventListener("click", e => {
@@ -1009,7 +1058,6 @@ function bind() {
     if (e.key === "Escape") {
       if (lbOpen) { closeLB(); return; }
       if (state.pc) { closePostcard(); return; }
-      if (state.view === "intro") finishIntro();
       return;
     }
     if (lbOpen) {
@@ -1023,7 +1071,7 @@ function bind() {
       return;
     }
     if (state.view === "intro") {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); finishIntro(); }
+      if (e.key === "Enter") { e.preventDefault(); finishIntro(); }
       if (e.key === "ArrowRight") cycleCity(1);
       if (e.key === "ArrowLeft") cycleCity(-1);
       return;
@@ -1040,6 +1088,47 @@ function bind() {
     if (state.view === "intro") { layoutGlobe(); draw(); }
     else if (state.view === "city" && map) map.invalidateSize();
   });
+  let globeDrag = null;
+  cv.addEventListener("pointerdown", e => {
+    if (state.view !== "intro" || e.button > 0) return;
+    cancelAnimationFrame(anim);
+    introGen += 1;
+    globeDrag = { x: e.clientX, y: e.clientY, r: rot.slice(), moved: false, pid: e.pointerId };
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener("pointermove", e => {
+    if (!globeDrag || e.pointerId !== globeDrag.pid) return;
+    const dx = e.clientX - globeDrag.x;
+    const dy = e.clientY - globeDrag.y;
+    if (!globeDrag.moved && Math.hypot(dx, dy) > 4) {
+      globeDrag.moved = true;
+      hideLens();
+      cv.classList.add("dragging");
+    }
+    if (!globeDrag.moved || !G.R) return;
+    const k = 57.3 / G.R;
+    rot = [globeDrag.r[0] + dx * k, Math.max(-80, Math.min(80, globeDrag.r[1] - dy * k)), 0];
+    draw();
+  });
+  const endGlobe = e => {
+    if (!globeDrag || e.pointerId !== globeDrag.pid) return;
+    const moved = globeDrag.moved;
+    globeDrag = null;
+    cv.classList.remove("dragging");
+    if (moved) return;
+    const rect = cv.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    let best = null;
+    let bestD = 24;
+    cityPts.forEach(c => {
+      const d = Math.hypot(c.x - px, c.y - py);
+      if (d < bestD) { best = c; bestD = d; }
+    });
+    if (best) selectCity(best.id);
+  };
+  cv.addEventListener("pointerup", endGlobe);
+  cv.addEventListener("pointercancel", endGlobe);
 }
 
 function prepareLand(land) {
@@ -1071,21 +1160,13 @@ async function boot() {
     const t = T[state.lang];
     $("tag1").textContent = t.loadErr1;
     $("tag2").textContent = t.loadErr2;
-    $("skipBtn").hidden = true;
+    $("enterBtn").hidden = true;
     return;
   }
   if (!cityById(state.city) && DATA.cities[0]) state.city = DATA.cities[0].id;
   renderNav();
-  if (wantSkip || reduceMotion()) {
-    /* Reduced motion still shows the settled globe, briefly, then the deck. */
-    if (reduceMotion() && !wantSkip) {
-      layoutGlobe();
-      rot = targetRot(state.city);
-      draw();
-      cv.classList.add("is-on");
-      setTimeout(finishIntro, 700);
-    } else finishIntro();
-  } else startIntro();
+  if (wantEnter) finishIntro();
+  else startIntro();
 }
 
 boot();

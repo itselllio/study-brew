@@ -27,7 +27,7 @@ python3 -m http.server 8765
 ## Screens
 
 1. **Intro.** A globe spins onto the home city in about 1.5 seconds, fully inside the frame. Skip, Enter, or the wordmark jumps to the deck. Arrow keys move the globe to another city first.
-2. **Deck.** One city at a time. The heading is only the active language (`杭州` or italic `Hangzhou`), with one caption of that city's subtitle and café count (`家 · 8 家咖啡店` / `home sweet home · 8 cafés`). The top photo can be dragged: left skips, right saves. The same actions are buttons and the left/right arrow keys. Up or Enter, or a tap on the photo, opens the postcard. The link under the card opens the full city map.
+2. **Deck.** The globe stays up until a city is tapped or Enter is pressed. The heading is only the active language (`杭州` or italic `Hangzhou`), with one caption of that city's subtitle and café count (`家 · 8 家咖啡店` / `home sweet home · 8 cafés`). The top photo can be dragged: left skips, right saves. The same actions are buttons and the left/right arrow keys. Up or Enter, or a tap on the photo, opens the postcard. The link under the card opens the full city map.
 3. **My list.** Saved cafés for the current city, stored in `localStorage` under `studybrew.saved.v1` as `{ "Hangzhou": ["shenmegui"] }`. Removing one there does not require a swipe. **生成路线 / Plan route** opens the city map with those cafés highlighted.
 4. **Postcard.** Full-bleed photo, no frame. Name in italic serif, then the one-line note, the area, an optional intro, and the external map link. Close, Escape, or swipe down. Swipe sideways to the next café. A café with no photo gets a paper card instead of an empty box.
 5. **City page.** The map and the scrolling list stay. Back returns to that city's deck, not to the globe. Tapping a list card or a pin opens the postcard. Cafés with `lat`/`lng` null stay in the list and off the map.
@@ -62,9 +62,12 @@ Cities with no cafés (Shanghai, until some are added) show a short "coming soon
     {
       "id": "shenmegui",
       "name": "什么鬼",
+      "name_en": "Shenmegui (什么鬼)",
       "city": "Hangzhou",
       "area": "上城区",
+      "area_en": "Shangcheng District",
       "address": "上城区斗富一桥河东下15号",
+      "address_en": "15 Hedongxia, Doufu No. 1 Bridge, Shangcheng District, Hangzhou",
       "lat": 30.2615,
       "lng": 120.1755,
       "note_zh": "你很美味",
@@ -85,7 +88,8 @@ Cities with no cafés (Shanghai, until some are added) show a short "coming soon
 - `photos` on a city are ids of files in `images/`, shown in the strip at the top of the city page. Café photos are appended after them.
 - Café `photo` is the file stem: `"shenmegui"` means `images/shenmegui.jpg`. `""` means no photo; the deck and the postcard draw a typographic card. A missing file does the same.
 - `lat` / `lng` may be `null`. The café still appears in the deck and the list. It is not pinned, and it is not a vertex of the map line. Three Hangzhou cafés are like this: `neighborhood`, `ping`, `sanbu`.
-- `note_zh` / `note_en` are the one line on the card. Leave `""` if there isn't one.
+- Café `name` is what 中文 mode shows. `name_en`, `area_en`, and `address_en` are what English mode shows. English mode does not fall back to the Chinese fields. A Chinese café without an English name uses pinyin plus the characters in parentheses, for example `Sanbuqu (散步去)`. A café that already has an English name, such as `neighborhood coffee` or `Black Rainbow`, uses that. US cafés can keep their English names in 中文 mode.
+- `note_zh` / `note_en` are the one line on the card. Leave `""` if there isn't one. Each language uses only its own note.
 - `intro_zh` / `intro_en` are optional. Omit them, or use `""`, when there is nothing to say. A non-empty intro is a short paragraph on the postcard, under the note.
 - `tags` are keys into `tags`. Unknown keys are ignored.
 

@@ -10,10 +10,13 @@ Reviews tell you how the latte tastes. They don't tell you whether you can sit a
 
 ## What it does
 
-- **A globe you can spin.** Hangzhou, Ann Arbor and New York sit on one dotted route, in the order I lived in them.
-- **A ring of photos around each city.** Tap any photo to enlarge it, then swipe through the rest.
-- **A street map for each city.** Numbered pins joined by a route; scroll the list and the map flies to each café.
+- **A short globe intro**, then a swipe deck for the city: left to skip, right to save.
+- **A list of the cafés you saved**, kept in the browser, and a route button that opens the city map with those cafés highlighted.
+- **A postcard** for each café: the photo full-bleed, the name over it.
+- **A street map for each city.** Numbered pins joined by a line; scroll the list and the map flies to each café.
 - **English / 中文 toggle**, and one tap to open any café in Google Maps or Amap.
+
+How the files fit together is in `SPEC.md`. Preview with any static server (`python3 -m http.server`) — opening the file directly can't load the JSON.
 
 ## How I built it
 

@@ -1,0 +1,444 @@
+{
+  "route": [
+    "Hangzhou",
+    "Michigan",
+    "New York"
+  ],
+  "cities": [
+    {
+      "id": "Hangzhou",
+      "name_en": "Hangzhou",
+      "name_zh": "杭州",
+      "sub_en": "home sweet home",
+      "sub_zh": "家",
+      "maps": "amap",
+      "geo": [
+        120.155,
+        30.274
+      ],
+      "center": [
+        30.272,
+        120.16
+      ],
+      "zoom": 13,
+      "photos": [
+        "h1",
+        "h3",
+        "h2"
+      ]
+    },
+    {
+      "id": "Michigan",
+      "name_en": "Ann Arbor",
+      "name_zh": "安娜堡",
+      "sub_en": "college",
+      "sub_zh": "大学",
+      "maps": "google",
+      "geo": [
+        -83.743,
+        42.28
+      ],
+      "center": [
+        42.2785,
+        -83.741
+      ],
+      "zoom": 15,
+      "photos": [
+        "m1",
+        "m2",
+        "m3",
+        "m4"
+      ]
+    },
+    {
+      "id": "New York",
+      "name_en": "New York",
+      "name_zh": "纽约",
+      "sub_en": "work & life",
+      "sub_zh": "工作与生活",
+      "maps": "google",
+      "geo": [
+        -73.99,
+        40.73
+      ],
+      "center": [
+        40.733,
+        -73.98
+      ],
+      "zoom": 12,
+      "photos": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6",
+        "n7",
+        "n8",
+        "n9",
+        "p9"
+      ]
+    },
+    {
+      "id": "Shanghai",
+      "name_en": "Shanghai",
+      "name_zh": "上海",
+      "sub_en": "coming soon",
+      "sub_zh": "即将到来",
+      "maps": "amap",
+      "geo": [
+        121.4737,
+        31.2304
+      ],
+      "center": [
+        31.2304,
+        121.4737
+      ],
+      "zoom": 12,
+      "photos": []
+    }
+  ],
+  "tags": {
+    "study": {
+      "zh": "适合学习",
+      "en": "study-friendly"
+    },
+    "plants": {
+      "zh": "绿植多",
+      "en": "lots of plants"
+    },
+    "design": {
+      "zh": "有设计感",
+      "en": "design-forward"
+    },
+    "matcha": {
+      "zh": "抹茶",
+      "en": "matcha"
+    },
+    "brunch": {
+      "zh": "简餐",
+      "en": "bowls & brunch"
+    },
+    "bakery": {
+      "zh": "面包",
+      "en": "bakery"
+    },
+    "dessert": {
+      "zh": "甜品",
+      "en": "desserts"
+    },
+    "newspot": {
+      "zh": "新店",
+      "en": "new spot"
+    }
+  },
+  "cafes": [
+    {
+      "id": "neighborhood",
+      "name": "neighborhood coffee",
+      "city": "Hangzhou",
+      "area": "上城区",
+      "address": "上城区飞云江路52号",
+      "lat": null,
+      "lng": null,
+      "note_zh": "一家邻居小店，开在了所有邻居附近",
+      "note_en": "A little neighborhood shop that opened right next to all its neighbors",
+      "tags": [],
+      "photo": "neighborhood"
+    },
+    {
+      "id": "ping",
+      "name": "平咖啡",
+      "city": "Hangzhou",
+      "area": "上城区",
+      "address": "上城区紫安弄与天仙庙路交叉口东20米",
+      "lat": null,
+      "lng": null,
+      "note_zh": "",
+      "note_en": "",
+      "tags": [],
+      "photo": ""
+    },
+    {
+      "id": "blackrainbow",
+      "name": "Black Rainbow 黑彩虹",
+      "city": "Hangzhou",
+      "area": "拱墅区",
+      "address": "拱墅区体育场路252号",
+      "lat": 30.2766,
+      "lng": 120.1705,
+      "note_zh": "杭州最出名的蛋糕店之一，切块最爱抹茶柚子",
+      "note_en": "One of Hangzhou's best-known cake shops; my favorite slice is matcha yuzu",
+      "tags": [
+        "dessert"
+      ],
+      "photo": "p8"
+    },
+    {
+      "id": "kuyu",
+      "name": "苦雨",
+      "city": "Hangzhou",
+      "area": "拱墅区",
+      "address": "拱墅区丰登街115号2楼",
+      "lat": 30.2935,
+      "lng": 120.15,
+      "note_zh": "",
+      "note_en": "",
+      "tags": [
+        "dessert"
+      ],
+      "photo": "p16"
+    },
+    {
+      "id": "mofu",
+      "name": "茉芙甜品屋",
+      "city": "Hangzhou",
+      "area": "西湖区",
+      "address": "西湖区西溪路128号",
+      "lat": 30.27,
+      "lng": 120.1395,
+      "note_zh": "我的 comfort zone，招牌是焦糖布丁蛋糕",
+      "note_en": "My comfort zone; the caramel pudding cake is the signature",
+      "tags": [
+        "dessert"
+      ],
+      "photo": "p7"
+    },
+    {
+      "id": "huiyu",
+      "name": "会与咚咚",
+      "city": "Hangzhou",
+      "area": "拱墅区",
+      "address": "拱墅区中山北路176-1号",
+      "lat": 30.276,
+      "lng": 120.1688,
+      "note_zh": "",
+      "note_en": "",
+      "tags": [],
+      "photo": ""
+    },
+    {
+      "id": "shenmegui",
+      "name": "什么鬼",
+      "city": "Hangzhou",
+      "area": "上城区",
+      "address": "上城区斗富一桥河东下15号",
+      "lat": 30.2615,
+      "lng": 120.1755,
+      "note_zh": "你很美味",
+      "note_en": "Their motto, roughly: “you're delicious”",
+      "tags": [],
+      "photo": "shenmegui"
+    },
+    {
+      "id": "sanbu",
+      "name": "散步去",
+      "city": "Hangzhou",
+      "area": "西湖区",
+      "address": "西湖区星洲街42号",
+      "lat": null,
+      "lng": null,
+      "note_zh": "Shall we talk together tonight?",
+      "note_en": "Shall we talk together tonight?",
+      "tags": [],
+      "photo": ""
+    },
+    {
+      "id": "orijin",
+      "name": "Orijin Bakery",
+      "city": "Michigan",
+      "area": "Ann Arbor · Downtown",
+      "address": "617 E Liberty St, Ann Arbor, MI 48104",
+      "lat": 42.2794,
+      "lng": -83.7404,
+      "note_zh": "新开的咖啡馆！适合学习",
+      "note_en": "A brand-new café, and a great place to study",
+      "tags": [
+        "study",
+        "bakery",
+        "newspot"
+      ],
+      "photo": ""
+    },
+    {
+      "id": "unitea",
+      "name": "unitea café",
+      "city": "Michigan",
+      "area": "Ann Arbor · Near Central Campus",
+      "address": "522 E William St, Ann Arbor, MI 48104",
+      "lat": 42.2786,
+      "lng": -83.7428,
+      "note_zh": "抹茶很甜",
+      "note_en": "Sweet matcha",
+      "tags": [
+        "matcha"
+      ],
+      "photo": "p14"
+    },
+    {
+      "id": "toastique",
+      "name": "Toastique",
+      "city": "Michigan",
+      "area": "Ann Arbor · Downtown",
+      "address": "200 E Washington St, Ann Arbor, MI 48104",
+      "lat": 42.2809,
+      "lng": -83.7468,
+      "note_zh": "巴西莓碗比咖啡还好吃 😁",
+      "note_en": "The acai bowl beats the coffee 😁",
+      "tags": [
+        "brunch"
+      ],
+      "photo": "p15"
+    },
+    {
+      "id": "dough",
+      "name": "Dough Objects",
+      "city": "Michigan",
+      "area": "Ann Arbor · South University",
+      "address": "1116 S University Ave Ste A, Ann Arbor, MI 48104",
+      "lat": 42.275,
+      "lng": -83.7337,
+      "note_zh": "最爱这里的抹茶和盐面包",
+      "note_en": "Love the matcha and the salt bread",
+      "tags": [
+        "matcha",
+        "bakery"
+      ],
+      "photo": ""
+    },
+    {
+      "id": "moka",
+      "name": "Moka & Co",
+      "city": "Michigan",
+      "area": "Ann Arbor · Main Street",
+      "address": "333 S Main St, Ann Arbor, MI 48104",
+      "lat": 42.2785,
+      "lng": -83.7483,
+      "note_zh": "",
+      "note_en": "",
+      "tags": [],
+      "photo": ""
+    },
+    {
+      "id": "kenz",
+      "name": "Kenz Coffee House",
+      "city": "Michigan",
+      "area": "Canton",
+      "address": "42456 Cherry Hill Rd, Canton Township, MI 48187",
+      "lat": 42.303,
+      "lng": -83.466,
+      "note_zh": "",
+      "note_en": "",
+      "tags": [],
+      "photo": ""
+    },
+    {
+      "id": "devocion",
+      "name": "Devoción",
+      "city": "New York",
+      "area": "Williamsburg, Brooklyn",
+      "address": "148 Grand St, Brooklyn, NY 11249",
+      "lat": 40.7149,
+      "lng": -73.9613,
+      "note_zh": "环境很好，满屋绿植",
+      "note_en": "Beautiful space filled with plants",
+      "tags": [
+        "plants"
+      ],
+      "photo": "p6"
+    },
+    {
+      "id": "fasttimes",
+      "name": "Fast Times",
+      "city": "New York",
+      "area": "SoHo",
+      "address": "486 Broadway, New York, NY 10013",
+      "lat": 40.7212,
+      "lng": -73.9997,
+      "note_zh": "生活美学",
+      "note_en": "Everyday aesthetics, very design-forward",
+      "tags": [
+        "design"
+      ],
+      "photo": ""
+    },
+    {
+      "id": "leondore",
+      "name": "Cafe Leon Dore",
+      "city": "New York",
+      "area": "Nolita",
+      "address": "214 Mulberry St, New York, NY 10012",
+      "lat": 40.7223,
+      "lng": -73.9966,
+      "note_zh": "",
+      "note_en": "",
+      "tags": [],
+      "photo": "p10"
+    },
+    {
+      "id": "lacabra",
+      "name": "La Cabra",
+      "city": "New York",
+      "area": "NoHo",
+      "address": "284 Lafayette St, New York, NY 10012",
+      "lat": 40.7241,
+      "lng": -73.9957,
+      "note_zh": "",
+      "note_en": "",
+      "tags": [],
+      "photo": ""
+    },
+    {
+      "id": "remi",
+      "name": "Remi Flower Coffee",
+      "city": "New York",
+      "area": "Financial District",
+      "address": "130 William St, New York, NY 10038",
+      "lat": 40.7086,
+      "lng": -74.0067,
+      "note_zh": "",
+      "note_en": "",
+      "tags": [],
+      "photo": ""
+    },
+    {
+      "id": "watchhouse",
+      "name": "Watchhouse",
+      "city": "New York",
+      "area": "Midtown East",
+      "address": "139 E 57th St, New York, NY 10022",
+      "lat": 40.7608,
+      "lng": -73.9688,
+      "note_zh": "很有《绯闻女孩》的上东区氛围",
+      "note_en": "Pure 'Gossip Girl' energy in Midtown East",
+      "tags": [],
+      "photo": ""
+    },
+    {
+      "id": "maru",
+      "name": "Maru Coffee",
+      "city": "New York",
+      "area": "Williamsburg, Brooklyn",
+      "address": "320 Wythe Ave, Brooklyn, NY 11249",
+      "lat": 40.7163,
+      "lng": -73.965,
+      "note_zh": "来自 LA 的爱！",
+      "note_en": "Love from LA!",
+      "tags": [],
+      "photo": "p11"
+    },
+    {
+      "id": "sey",
+      "name": "Sey",
+      "city": "New York",
+      "area": "Bushwick, Brooklyn",
+      "address": "18 Grattan St, Brooklyn, NY 11206",
+      "lat": 40.7053,
+      "lng": -73.933,
+      "note_zh": "",
+      "note_en": "",
+      "tags": [],
+      "photo": "p13"
+    }
+  ]
+}

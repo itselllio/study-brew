@@ -188,6 +188,15 @@ function mapUrl(c) {
   }
   return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(c.name + " " + (c.address || ""));
 }
+function cityName(city) {
+  return state.lang === "zh" ? city.name_zh : city.name_en;
+}
+function cityCaption(city) {
+  const n = cafesIn(city.id).length;
+  const sub = state.lang === "zh" ? (city.sub_zh || "") : (city.sub_en || "");
+  const count = state.lang === "zh" ? `${n} 家咖啡店` : `${n} café${n === 1 ? "" : "s"}`;
+  return sub ? `${sub} · ${count}` : count;
+}
 function cityPhotos(id) {
   const city = cityById(id);
   const ids = [...(city.photos || [])];
@@ -404,11 +413,8 @@ function renderDeck() {
   const city = cityById(state.city);
   const t = T[state.lang];
   const cafes = cafesIn(state.city);
-  const primary = state.lang === "zh" ? city.name_zh : city.name_en;
-  const secondary = state.lang === "zh" ? city.name_en : city.name_zh;
-  $("deckKicker").textContent = secondary;
-  $("deckTitle").textContent = primary;
-  $("deckSub").textContent = state.lang === "zh" ? (city.sub_zh || "") : (city.sub_en || "");
+  $("deckTitle").textContent = cityName(city);
+  $("deckSub").textContent = cityCaption(city);
   $("toMap").textContent = t.toMap;
   const stack = $("stack");
   const meta = $("deckMeta");
@@ -473,9 +479,7 @@ function metaHtml(c) {
 }
 function soonHtml(city) {
   const n = String(DATA.cities.findIndex(c => c.id === city.id) + 1).padStart(2, "0");
-  const primary = state.lang === "zh" ? city.name_zh : city.name_en;
-  const other = state.lang === "zh" ? city.name_en : city.name_zh;
-  return `<article class="soon-card"><p class="soon-no">${n}</p><h2>${esc(primary)}</h2><p class="soon-other">${esc(other)}</p><p class="soon-body">${esc(T[state.lang].soonBody)}</p></article>`;
+  return `<article class="soon-card"><p class="soon-no">${n}</p><h2>${esc(cityName(city))}</h2><p class="soon-body">${esc(T[state.lang].soonBody)}</p></article>`;
 }
 function endHtml(city, n) {
   const t = T[state.lang];
@@ -768,8 +772,6 @@ function renderList() {
   const k = state.city;
   const city = cityById(k);
   const cafes = cafesIn(k);
-  const primary = state.lang === "zh" ? city.name_zh : city.name_en;
-  const secondary = state.lang === "zh" ? city.name_en : city.name_zh;
   const photos = cityPhotos(k);
   const routed = new Set(state.routeMode ? state.routeIds : []);
   const folio = DATA.cities.findIndex(c => c.id === k) + 1;
@@ -777,9 +779,8 @@ function renderList() {
     <div class="intro-block">
       <button class="back" id="backBtn" type="button">${esc(t.back)}</button>
       <div class="top"><span class="nt">${folio}</span></div>
-      <p class="ckicker">${esc(secondary)}</p>
-      <h1 class="ctitle">${esc(primary)}</h1>
-      <div class="sub">${esc(state.lang === "zh" ? city.sub_zh : city.sub_en)}</div>
+      <h1 class="ctitle">${esc(cityName(city))}</h1>
+      <div class="sub">${esc(cityCaption(city))}</div>
       ${state.routeMode ? `<p class="route-note">${esc(t.routeNote)}</p>` : ""}
       ${photos.length ? `<div class="gallery">${photos.map(id =>
         `<button type="button" data-photo="${esc(id)}" data-set="${esc(k)}" aria-label="photo"><img src="images/${esc(id)}.jpg" alt="" loading="lazy"></button>`

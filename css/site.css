@@ -160,30 +160,22 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   gap: 8px;
 }
 .deck-head { width: min(440px, 100%); flex: 0 0 auto; }
-.deck-kicker {
-  margin: 0;
-  font-family: var(--display);
-  font-style: italic;
-  font-synthesis: none;
-  font-size: 16px;
-  color: var(--muted);
-}
 .deck-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .deck-head h1 {
   margin: 0;
-  font-size: clamp(36px, 4vw, 54px);
-  line-height: .92;
-  letter-spacing: -.03em;
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -.02em;
   font-weight: 400;
 }
 .deck-count {
   margin: 0;
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--muted);
   letter-spacing: .04em;
 }
-.deck-sub { margin: 4px 0 0; font-size: 12px; letter-spacing: .08em; color: var(--muted); }
+.deck-sub { margin: 2px 0 0; font-size: 12px; letter-spacing: .01em; color: var(--muted); }
 
 .stack {
   position: relative;
@@ -309,7 +301,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 .end-num { margin: 0; font-size: clamp(72px, 10vw, 108px); line-height: .8; letter-spacing: -.04em; }
 .end-line, .soon-body { margin: 10px 0 0; font-family: var(--serif); font-size: 16px; }
-.end-saved, .soon-other { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+.end-saved { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
 .soon-card h2 { margin: 0; font-size: clamp(56px, 8vw, 88px); line-height: .9; letter-spacing: -.03em; font-weight: 400; }
 
 /* ---------- tray ---------- */
@@ -500,22 +492,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 .back { color: var(--faint); margin-bottom: 18px; display: inline-block; font-size: 13px; }
 .back:hover { color: var(--ink); }
-.ckicker {
-  margin: 0;
-  font-family: var(--display);
-  font-style: italic;
-  font-synthesis: none;
-  color: var(--muted);
-  font-size: 18px;
-}
 .ctitle {
-  font-size: clamp(48px, 5.6vw, 84px);
-  line-height: .88;
-  letter-spacing: -.03em;
-  margin: 6px 0 8px;
+  font-size: clamp(36px, 4.2vw, 56px);
+  line-height: 1.05;
+  letter-spacing: -.02em;
+  margin: 4px 0 6px;
   font-weight: 400;
 }
-.sub { color: var(--muted); font-size: 13px; letter-spacing: .04em; }
+.sub { color: var(--muted); font-size: 13px; letter-spacing: .01em; }
 .route-note { margin: 12px 0 0; color: var(--muted); font-family: var(--serif); font-size: 14px; max-width: 36em; }
 .soon-copy { margin: 28px 0 0; font-family: var(--serif); font-size: 18px; max-width: 22em; }
 .gallery {
@@ -661,6 +645,7 @@ footer {
   .nav { grid-template-columns: 1fr auto; row-gap: 10px; padding: 12px 16px 8px; }
   .cities { grid-column: 1 / -1; justify-content: space-between; gap: 8px; }
   .cities button { font-size: 15px; }
+  .deck-head h1 { font-size: 24px; }
   .globe-wrap { width: min(94vw, calc(100svh - 210px)); }
   .intro-title { font-size: 28px; }
   .deck-main { padding: 2px 16px 8px; }

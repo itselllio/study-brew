@@ -160,7 +160,8 @@
       "note_zh": "",
       "note_en": "",
       "tags": [],
-      "photo": "",
+      "photo": "ping-1",
+      "photos": ["ping-1", "ping-2"],
       "name_en": "Pingkafei (平咖啡)",
       "area_en": "Shangcheng District",
       "address_en": "20 m east of Zi'an Lane and Tianxianmiao Rd, Shangcheng District, Hangzhou"
@@ -230,7 +231,8 @@
       "note_zh": "",
       "note_en": "",
       "tags": [],
-      "photo": "",
+      "photo": "huiyu-1",
+      "photos": ["huiyu-1", "huiyu-2"],
       "name_en": "Huiyu Dongdong (会与咚咚)",
       "area_en": "Gongshu District",
       "address_en": "176-1 Zhongshan North Rd, Gongshu District, Hangzhou"
@@ -282,7 +284,7 @@
         "bakery",
         "newspot"
       ],
-      "photo": "",
+      "photo": "orijin",
       "name_en": "Orijin Bakery",
       "area_en": "Ann Arbor · Downtown",
       "address_en": "617 E Liberty St, Ann Arbor, MI 48104"
@@ -405,7 +407,8 @@
       "tags": [
         "design"
       ],
-      "photo": "",
+      "photo": "fasttimes-1",
+      "photos": ["fasttimes-1", "fasttimes-2", "fasttimes-3"],
       "name_en": "Fast Times",
       "area_en": "SoHo",
       "address_en": "486 Broadway, New York, NY 10013"
@@ -437,7 +440,7 @@
       "note_zh": "",
       "note_en": "",
       "tags": [],
-      "photo": "",
+      "photo": "lacabra",
       "name_en": "La Cabra",
       "area_en": "NoHo",
       "address_en": "284 Lafayette St, New York, NY 10012"

@@ -10,7 +10,7 @@ A bilingual (中文 / English) static guide to cafés worth a whole afternoon. I
 | --- | --- |
 | `index.html` | The page shell. No café data, no land geometry, no embedded fonts. |
 | `css/site.css` | All layout and the palette. |
-| `js/app.js` | Intro globe, swipe deck, saved list, postcard, city map. |
+| `js/app.js` | Intro globe, vertical deck, saved list, postcard, city map. |
 | `js/route.js` | `planRoute(cafes)` — the only place a future route optimizer plugs in. |
 | `data/cafes.json` | Cities, cafés, tags. This is the file to edit. |
 | `data/land.json` | Natural Earth land, public domain, drawn on the intro globe. |
@@ -27,9 +27,9 @@ python3 -m http.server 8765
 ## Screens
 
 1. **Intro.** A globe spins onto the home city in about 1.5 seconds, fully inside the frame. Skip, Enter, or the wordmark jumps to the deck. Arrow keys move the globe to another city first.
-2. **Homepage.** The original half-globe, with pins, hint, tagline, and legend. It settles with no lens. Tapping a pin, a nav city, or a legend city turns the globe and brings in the lens (photo ring, city name, `进入 · N 家咖啡店 →`). Another city swaps the lens. Clicking the empty globe or Escape clears it. The enter link opens that city's deck. Nothing opens on its own. The heading is only the active language (`杭州` or italic `Hangzhou`), with one caption of that city's subtitle and café count (`家 · 8 家咖啡店` / `home sweet home · 8 cafés`). The top photo can be dragged: left skips, right saves. The same actions are buttons and the left/right arrow keys. Up or Enter, or a tap on the photo, opens the postcard. The link under the card opens the full city map.
+2. **Homepage.** The original half-globe, with pins, hint, tagline, and legend. It settles with no lens. Tapping a pin, a nav city, or a legend city turns the globe and brings in the lens (photo ring, city name, `进入 · N 家咖啡店 →`). Another city swaps the lens. Clicking the empty globe or Escape clears it. The enter link opens that city's deck. Nothing opens on its own. The heading is only the active language (`杭州` or `Hangzhou`), with one caption of that city's subtitle and café count (`家 · 8 家咖啡店` / `home sweet home · 8 cafés`). The deck shows one café at a time. Scrolling down, or ArrowDown / `j`, moves to the next café; scrolling up, or ArrowUp / `k`, moves back. A trackpad flick is debounced so one gesture advances one café, and the deck stops at the first and last. Touch swipes the same way. Space or Enter saves or unsaves the café on screen and does not advance. The count reads `1 / 8`. ↑ and ↓ do what the wheel does. A tap on the photo, or on the name under it, opens the postcard. The link under the card opens the full city map.
 3. **My list.** Saved cafés for the current city, stored in `localStorage` under `studybrew.saved.v1` as `{ "Hangzhou": ["shenmegui"] }`. Removing one there does not require a swipe. **生成路线 / Plan route** opens the city map with those cafés highlighted.
-4. **Postcard.** Full-bleed photo, no frame. Name in italic serif, then the one-line note, the area, an optional intro, and the external map link. Close, Escape, or swipe down. Swipe sideways to the next café. A café with no photo gets a paper card instead of an empty box.
+4. **Postcard.** Full-bleed photo, no frame. Name in the serif, then the one-line note, the area, an optional intro, and the external map link. Close, Escape, or swipe down. A café with one photo still swipes sideways to the next café. A café with several photos shows the first on the card and in the list; inside the postcard, dots, side arrows, and a sideways swipe move through that café's photos. ArrowLeft and ArrowRight do the same. A café with no photo gets a paper card instead of an empty box.
 5. **City page.** The map and the scrolling list stay. Back returns to that city's deck, not to the globe. Tapping a list card or a pin opens the postcard. Cafés with `lat`/`lng` null stay in the list and off the map.
 
 Cities with no cafés (Shanghai, until some are added) show a short "coming soon" card. Adding cafés is data only.
@@ -81,12 +81,20 @@ Cities with no cafés (Shanghai, until some are added) show a short "coming soon
 }
 ```
 
+A café with more than one picture adds `photos`, primary first, and keeps `photo` equal to that first stem:
+
+```json
+"photo": "ping-1",
+"photos": ["ping-1", "ping-2"]
+```
+
 - `cities` order is the order of the nav. `id` is stable. Ann Arbor's id is still `"Michigan"` because that is what existing cafés use. The labels are `name_zh` / `name_en`.
 - `route` is the dotted life-line on the globe only. Shanghai is a city, and not on that line.
 - `geo` is `[longitude, latitude]` for the globe. `center` is `[latitude, longitude]` for Leaflet. `zoom` is the city map's opening zoom.
 - `maps`: `"amap"` (Hangzhou, Shanghai) or `"google"` (everywhere else). The external link uses the address.
-- `photos` on a city are ids of files in `images/`, shown in the strip at the top of the city page. Café photos are appended after them.
-- Café `photo` is the file stem: `"shenmegui"` means `images/shenmegui.jpg`. `""` means no photo; the deck and the postcard draw a typographic card. A missing file does the same.
+- `photos` on a city are ids of files in `images/`, shown in the strip at the top of the city page and in the globe's photo ring. Every café photo is appended after them, including each extra frame in a café's own `photos` list.
+- Café `photo` is the primary file stem: `"shenmegui"` means `images/shenmegui.jpg`. It is the picture on the deck card and in the city list. `""` means no photo; the deck and the postcard draw a typographic card. A missing file does the same.
+- Café `photos`, when present, is the ordered set the postcard steps through. The first stem matches `photo`. Omit `photos` when there is only one picture.
 - `lat` / `lng` may be `null`. The café still appears in the deck and the list. It is not pinned, and it is not a vertex of the map line. Three Hangzhou cafés are like this: `neighborhood`, `ping`, `sanbu`.
 - Café `name` is what 中文 mode shows. `name_en`, `area_en`, and `address_en` are what English mode shows. English mode does not fall back to the Chinese fields. A Chinese café without an English name uses pinyin plus the characters in parentheses, for example `Sanbuqu (散步去)`. A café that already has an English name, such as `neighborhood coffee` or `Black Rainbow`, uses that. US cafés can keep their English names in 中文 mode.
 - `note_zh` / `note_en` are the one line on the card. Leave `""` if there isn't one. Each language uses only its own note.
@@ -95,7 +103,7 @@ Cities with no cafés (Shanghai, until some are added) show a short "coming soon
 
 ### Add a café
 
-Append an object to `cafes`. Use a new `id` (lowercase, no spaces) and an existing `city` id. To give it a picture, export a JPEG, strip its location metadata, keep the long edge around 1600px, save it as `images/{id}.jpg`, and set `photo` to that stem.
+Append an object to `cafes`. Use a new `id` (lowercase, no spaces) and an existing `city` id. To give it a picture, export a JPEG, strip its location metadata, and keep the long edge at most 2400px — leave a smaller original as it is, and keep JPEG quality around 90–92 if you re-encode. Save it as `images/{stem}.jpg` with an ASCII stem. Set `photo` to that stem. For several frames, save `images/{stem}-1.jpg`, `images/{stem}-2.jpg`, and so on, set `photo` to the first, and set `photos` to the stems in order. Bake EXIF orientation into the pixels so a phone photo is not sideways.
 
 ### Add a city
 
@@ -113,8 +121,8 @@ Opening the city from "the whole city map" draws the line through every pinned c
 
 One pairing. No switcher.
 
-- English titles: Newsreader italic.
-- Chinese: Noto Serif SC. Titles use `font-style: italic` with `font-synthesis: none`, so Latin is italic and Chinese stays upright instead of a fake slant.
+- English titles: Newsreader roman.
+- Chinese: Noto Serif SC. Titles use `font-style: normal` with `font-synthesis: none`, so neither Latin nor Chinese picks up a fake slant.
 - Small interface text uses a system sans (`Helvetica Neue`, `PingFang SC`, and the usual fallbacks).
 
 The Google Fonts stylesheet uses `display=swap`. Noto Serif SC is served in unicode-range slices, so the browser downloads the slices the page paints rather than the whole CJK file. If the request is blocked, the stack falls back to Palatino / Songti / STSong.

@@ -1,6 +1,6 @@
 /* Study brew.
    Data lives in data/cafes.json. Land geometry lives in data/land.json.
-   This file is the page: intro globe, swipe deck, saved list, postcard, city map.
+   This file is the page: intro globe, vertical deck, saved list, postcard, city map.
    Order a walk with planRoute() in js/route.js — the map only draws what it returns. */
 
 const $ = id => document.getElementById(id);
@@ -21,8 +21,12 @@ const T = {
     pass: "跳过",
     keep: "留下",
     keepWord: "留下",
-    saved: "已在清单",
+    saved: "已留下",
     inList: "已在清单",
+    prevCafe: "上一家",
+    nextCafe: "下一家",
+    prevPhoto: "上一张照片",
+    nextPhoto: "下一张照片",
     list: "清单",
     emptyList: "还没有留下的店",
     route: "生成路线 →",
@@ -59,6 +63,10 @@ const T = {
     keepWord: "save",
     saved: "saved",
     inList: "saved",
+    prevCafe: "previous café",
+    nextCafe: "next café",
+    prevPhoto: "previous photo",
+    nextPhoto: "next photo",
     list: "my list",
     emptyList: "Nothing saved in this city yet",
     route: "Plan route →",
@@ -155,7 +163,23 @@ function cafeAddress(c) {
 function tagText(c) {
   return (c.tags || []).map(k => (TAGS[k] ? TAGS[k][state.lang] : "")).filter(Boolean);
 }
-function photoSrc(c) { return c && c.photo ? "images/" + c.photo + ".jpg" : ""; }
+function cafePhotos(c) {
+  if (!c) return [];
+  const list = Array.isArray(c.photos) ? c.photos.filter(Boolean) : [];
+  if (list.length) return list;
+  return c.photo ? [c.photo] : [];
+}
+function photoSrc(c) {
+  const photos = cafePhotos(c);
+  return photos.length ? "images/" + photos[0] + ".jpg" : "";
+}
+function preloadStems(stems) {
+  stems.forEach(stem => {
+    if (!stem) return;
+    const img = new Image();
+    img.src = "images/" + stem + ".jpg";
+  });
+}
 function paperFor(id) {
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -217,7 +241,9 @@ function cityCaption(city) {
 function cityPhotos(id) {
   const city = cityById(id);
   const ids = [...(city.photos || [])];
-  cafesIn(id).forEach(c => { if (c.photo && !ids.includes(c.photo)) ids.push(c.photo); });
+  cafesIn(id).forEach(c => {
+    cafePhotos(c).forEach(p => { if (p && !ids.includes(p)) ids.push(p); });
+  });
   return ids;
 }
 
@@ -245,7 +271,11 @@ function setLang(lang) {
   if (DATA) renderNav();
   renderLegend();
   if (state.view === "intro" && lensOn) showLens();
-  if (state.view === "deck" && !lock) { renderDeck(); renderTray(); }
+  if (state.view === "deck") {
+    renderTray();
+    if (lock) deckDirty = true;
+    else renderDeck();
+  }
   if (state.view === "city") renderCity(false);
   if (state.pc && !lock) renderPostcard();
 }
@@ -545,7 +575,14 @@ function selectCity(id) {
   if (!DATA) return;
   state.city = id;
   renderNav();
-  if (state.view === "deck") { renderDeck(); renderTray(); }
+  if (state.view === "deck") {
+    resetWheel();
+    deckToken += 1;
+    deckQueued = 0;
+    lock = false;
+    renderDeck();
+    renderTray();
+  }
   else if (state.view === "city") enterCity(id);
 }
 function cycleCity(dir) {
@@ -561,7 +598,38 @@ function cycleCity(dir) {
 }
 
 /* ---------- deck ---------- */
-function renderDeck() {
+let deckToken = 0;
+let deckDirty = false;
+let deckDrag = null;
+let swallowClick = false;
+let deckQueued = 0;
+const wheel = { acc: 0, dir: 0, timer: 0, gesture: false };
+
+function resetWheel() {
+  wheel.acc = 0;
+  wheel.dir = 0;
+  wheel.gesture = false;
+  clearTimeout(wheel.timer);
+}
+function releaseWheel() {
+  if (lock) {
+    wheel.timer = setTimeout(releaseWheel, 40);
+    return;
+  }
+  wheel.gesture = false;
+  wheel.acc = 0;
+  wheel.dir = 0;
+}
+function deckIndex() {
+  const n = cafesIn(state.city).length;
+  let i = state.deckAt[state.city] || 0;
+  if (i < 0) i = 0;
+  if (n && i >= n) i = n - 1;
+  state.deckAt[state.city] = i;
+  return i;
+}
+function renderDeck(opts) {
+  opts = opts || {};
   const city = cityById(state.city);
   const t = T[state.lang];
   const cafes = cafesIn(state.city);
@@ -571,164 +639,213 @@ function renderDeck() {
   const stack = $("stack");
   const meta = $("deckMeta");
   if (!cafes.length) {
+    deckToken += 1;
+    lock = false;
     $("deckCount").textContent = "";
+    stack.classList.remove("is-moving");
     stack.innerHTML = soonHtml(city);
     meta.hidden = true;
     meta.innerHTML = "";
     $("actions").innerHTML = "";
     return;
   }
-  const i = state.deckAt[state.city] || 0;
-  if (i >= cafes.length) {
-    $("deckCount").textContent = t.progress(cafes.length, cafes.length);
-    stack.innerHTML = endHtml(city, cafes.length);
-    meta.hidden = true;
-    meta.innerHTML = "";
-    $("actions").innerHTML = actionHtml(true);
+  const i = deckIndex();
+  const cafe = cafes[i];
+  $("deckCount").textContent = t.progress(i + 1, cafes.length);
+  meta.hidden = false;
+  meta.innerHTML = metaHtml(cafe);
+  $("actions").innerHTML = actionHtml(i, cafes.length);
+  preloadAround(i);
+  const top = stack.querySelector(".swipe.is-top");
+  if (top && top.dataset.id === cafe.id && !opts.dir) {
+    refreshCardText(top, cafe);
+    deckDirty = false;
     return;
   }
-  $("deckCount").textContent = t.progress(i + 1, cafes.length);
-  const show = cafes.slice(i, i + 3);
-  stack.innerHTML = show.map((c, n) => photoCard(c, n)).reverse().join("");
-  meta.hidden = false;
-  meta.innerHTML = metaHtml(cafes[i]);
-  $("actions").innerHTML = actionHtml(false);
-  const top = stack.querySelector(".swipe.is-top");
-  if (top) bindSwipe(top);
-  const img = top && top.querySelector("img");
-  if (img) {
-    img.addEventListener("error", () => {
-      img.replaceWith(nodeFrom(phHtml(cafes[i])));
-      top.classList.add("is-plain");
-    });
+  if (opts.dir && top && !reduceMotion()) {
+    slideTo(stack, top, cafe, opts.dir);
+    return;
   }
+  deckToken += 1;
+  lock = false;
+  deckDirty = false;
+  stack.classList.remove("is-moving");
+  stack.innerHTML = photoCard(cafe);
+  wirePhoto(stack.querySelector(".swipe"), cafe);
+}
+function refreshCardText(card, cafe) {
+  const img = card.querySelector("img");
+  const name = cafeName(cafe);
+  if (img) img.alt = name;
+  const el = card.querySelector(".ph-name");
+  if (el) {
+    el.textContent = name;
+    el.classList.toggle("short", name.length <= 8);
+  }
+}
+function preloadAround(i) {
+  const cafes = cafesIn(state.city);
+  [i - 1, i, i + 1].forEach(k => {
+    if (k < 0 || k >= cafes.length) return;
+    preloadStems(cafePhotos(cafes[k]));
+  });
+}
+function wirePhoto(card, cafe) {
+  if (!card) return;
+  const img = card.querySelector("img");
+  if (!img || img.dataset.wired) return;
+  img.dataset.wired = "1";
+  img.addEventListener("error", () => {
+    img.replaceWith(nodeFrom(phHtml(cafe)));
+    card.classList.add("is-plain");
+  });
+}
+function slideTo(stack, outgoing, cafe, dir) {
+  const token = ++deckToken;
+  const incoming = nodeFrom(photoCard(cafe));
+  incoming.classList.remove("is-top");
+  incoming.classList.add("is-incoming");
+  incoming.style.transition = "none";
+  incoming.style.transform = `translateY(${dir > 0 ? "100%" : "-100%"})`;
+  stack.classList.add("is-moving");
+  stack.appendChild(incoming);
+  wirePhoto(incoming, cafe);
+  lock = true;
+  let settled = false;
+  const finish = () => {
+    if (settled || token !== deckToken) return;
+    settled = true;
+    if (outgoing.isConnected) outgoing.remove();
+    incoming.classList.remove("is-incoming");
+    incoming.classList.add("is-top");
+    incoming.style.transition = "";
+    incoming.style.transform = "";
+    stack.classList.remove("is-moving");
+    lock = false;
+    const queued = deckQueued;
+    deckQueued = 0;
+    if (deckDirty && state.view === "deck") {
+      deckDirty = false;
+      renderDeck();
+      renderTray();
+    }
+    if (queued && state.view === "deck" && !lock) stepDeck(queued);
+  };
+  requestAnimationFrame(() => {
+    if (token !== deckToken) return;
+    incoming.getBoundingClientRect();
+    const ease = "transform .46s cubic-bezier(.22, .82, .2, 1)";
+    outgoing.style.transition = ease;
+    incoming.style.transition = ease;
+    outgoing.style.transform = `translateY(${dir > 0 ? "-100%" : "100%"})`;
+    incoming.style.transform = "translateY(0)";
+  });
+  incoming.addEventListener("transitionend", e => {
+    if (e.target === incoming && e.propertyName === "transform") finish();
+  });
+  setTimeout(finish, 560);
+}
+function nudgeDeck(dir) {
+  const card = document.querySelector("#stack .swipe.is-top");
+  if (!card || lock || reduceMotion()) return;
+  lock = true;
+  const token = ++deckToken;
+  card.style.transition = "transform .15s ease-out";
+  card.style.transform = `translateY(${dir > 0 ? "-14px" : "14px"})`;
+  setTimeout(() => {
+    if (token !== deckToken) return;
+    card.style.transition = "transform .28s cubic-bezier(.2, .8, .2, 1)";
+    card.style.transform = "translateY(0)";
+    setTimeout(() => {
+      if (token !== deckToken) return;
+      card.style.transition = "";
+      card.style.transform = "";
+      lock = false;
+      const queued = deckQueued;
+      deckQueued = 0;
+      if (deckDirty && state.view === "deck") {
+        deckDirty = false;
+        renderDeck();
+      }
+      if (queued && state.view === "deck" && !lock) stepDeck(queued);
+    }, 280);
+  }, 140);
+}
+function stepDeck(dir) {
+  const cafes = cafesIn(state.city);
+  if (!cafes.length || state.view !== "deck") return;
+  if (lock) {
+    deckQueued = dir;
+    return;
+  }
+  const i = deckIndex();
+  const next = i + dir;
+  if (next < 0 || next >= cafes.length) {
+    nudgeDeck(dir);
+    return;
+  }
+  state.deckAt[state.city] = next;
+  renderDeck({ dir });
+}
+function toggleSavedCafe(cafe) {
+  if (!cafe) return;
+  if (isSaved(cafe)) forget(cafe.city, cafe.id);
+  else remember(cafe.city, cafe.id);
+  syncSaveButton(cafe);
+  renderTray();
+}
+function syncSaveButton(cafe) {
+  if (!cafe) return;
+  const on = isSaved(cafe);
+  const label = on ? T[state.lang].saved : T[state.lang].keep;
+  const apply = btn => {
+    btn.textContent = label;
+    btn.classList.toggle("is-on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  };
+  const deckBtn = document.querySelector("#actions .save-btn");
+  if (deckBtn && currentCafe() && currentCafe().id === cafe.id) apply(deckBtn);
+  if (!state.pc) return;
+  const shown = cafeById(state.pc.ids[state.pc.i]);
+  const pcBtn = document.querySelector("#postcard [data-pc='save']");
+  if (pcBtn && shown && shown.id === cafe.id) apply(pcBtn);
 }
 function nodeFrom(html) {
   const h = document.createElement("div");
   h.innerHTML = html;
   return h.firstElementChild;
 }
-function photoCard(c, depth) {
+function saveButtonHtml(c) {
+  const t = T[state.lang];
+  const on = isSaved(c);
+  return `<button type="button" class="save-btn${on ? " is-on" : ""}" data-act="save" aria-pressed="${on ? "true" : "false"}" aria-keyshortcuts="Space Enter">${esc(on ? t.saved : t.keep)}</button>`;
+}
+function photoCard(c) {
   const src = photoSrc(c);
-  const top = depth === 0;
-  const stamps = top
-    ? `<span class="stamp stamp-pass">${esc(T[state.lang].pass)}</span><span class="stamp stamp-keep">${esc(T[state.lang].keep)}</span>`
-    : "";
-  return `<article class="swipe${top ? " is-top" : ""}${src ? "" : " is-plain"}" style="--i:${depth}" data-id="${esc(c.id)}">${
+  return `<article class="swipe is-top${src ? "" : " is-plain"}" data-id="${esc(c.id)}">${
     src ? `<img src="${src}" alt="${esc(cafeName(c))}" draggable="false">` : phHtml(c)
-  }${stamps}</article>`;
+  }</article>`;
 }
 function metaHtml(c) {
-  const t = T[state.lang];
   const note = noteOf(c);
   const tags = tagText(c);
-  const bits = tags.slice();
-  if (isSaved(c)) bits.push(t.inList);
   const name = cafeName(c);
   const area = cafeArea(c);
   return `<p class="swipe-area">${esc(area)}</p>
     <h2 class="swipe-name">${esc(name)}</h2>
     <p class="swipe-note">${note ? esc(note) : "&nbsp;"}</p>
-    <p class="swipe-tags">${bits.length ? esc(bits.join(" / ")) : "&nbsp;"}</p>`;
+    <p class="swipe-tags">${tags.length ? esc(tags.join(" / ")) : "&nbsp;"}</p>`;
 }
 function soonHtml(city) {
   const n = String(DATA.cities.findIndex(c => c.id === city.id) + 1).padStart(2, "0");
   return `<article class="soon-card"><p class="soon-no">${n}</p><h2>${esc(cityName(city))}</h2><p class="soon-body">${esc(T[state.lang].soonBody)}</p></article>`;
 }
-function endHtml(city, n) {
+function actionHtml(i, n) {
   const t = T[state.lang];
-  const place = state.lang === "zh" ? city.name_zh : city.name_en;
-  const saved = savedIds(city.id).length;
-  return `<article class="end-card"><p class="end-kicker">${esc(t.endKicker)}</p><p class="end-num">${n}</p><p class="end-line">${esc(t.endLine(place))}</p><p class="end-saved">${esc(t.endSaved(saved))}</p></article>`;
-}
-function actionHtml(end) {
-  const t = T[state.lang];
-  const undo = (state.deckAt[state.city] || 0) > 0;
-  if (end) {
-    const saved = savedIds(state.city).length;
-    return `${undo ? `<button type="button" data-act="undo">${esc(t.undo)}</button>` : "<span></span>"}
-      <button type="button" data-act="reset">${esc(t.again)}</button>
-      ${saved ? `<button type="button" data-act="route">${esc(t.route)}</button>` : "<span></span>"}`;
-  }
-  return `<button type="button" data-act="pass" aria-keyshortcuts="ArrowLeft">← ${esc(t.pass)}</button>
-    ${undo ? `<button type="button" data-act="undo">${esc(t.undo)}</button>` : "<span></span>"}
-    <button type="button" data-act="keep" aria-keyshortcuts="ArrowRight">${esc(t.keep)} →</button>`;
-}
-function bindSwipe(card) {
-  let drag = null;
-  const endDrag = e => {
-    if (!drag || e.pointerId !== drag.pid) return;
-    const { dx, dy, t0 } = drag;
-    drag = null;
-    card.classList.remove("is-dragging");
-    const dt = Math.max(1, performance.now() - t0);
-    const vx = dx / dt;
-    const mostlyVert = Math.abs(dy) > Math.abs(dx) * 1.35;
-    const go = !mostlyVert && (Math.abs(dx) > 78 || (Math.abs(dx) > 36 && Math.abs(vx) > 0.55));
-    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
-      card.style.transform = "";
-      const c = currentCafe();
-      if (c) openPostcard(cafesIn(state.city).map(x => x.id), c.id);
-      return;
-    }
-    if (!go) {
-      card.style.transform = "";
-      card.querySelectorAll(".stamp").forEach(s => { s.style.opacity = "0"; });
-      return;
-    }
-    commit(dx > 0 ? 1 : -1);
-  };
-  card.addEventListener("pointerdown", e => {
-    if (lock || e.button > 0) return;
-    drag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, t0: performance.now(), pid: e.pointerId };
-    card.style.animation = "none";
-    card.setPointerCapture(e.pointerId);
-    card.classList.add("is-dragging");
-  });
-  card.addEventListener("pointermove", e => {
-    if (!drag || e.pointerId !== drag.pid) return;
-    drag.dx = e.clientX - drag.x;
-    drag.dy = e.clientY - drag.y;
-    card.style.transform = `translate(${drag.dx}px, ${drag.dy * 0.1}px) rotate(${drag.dx / 22}deg)`;
-    const p = Math.max(-1, Math.min(1, drag.dx / 120));
-    const pass = card.querySelector(".stamp-pass");
-    const keep = card.querySelector(".stamp-keep");
-    if (pass) pass.style.opacity = String(Math.max(0, -p));
-    if (keep) keep.style.opacity = String(Math.max(0, p));
-  });
-  card.addEventListener("pointerup", endDrag);
-  card.addEventListener("pointercancel", endDrag);
-}
-function commit(dir) {
-  const cafe = currentCafe();
-  if (!cafe || lock) return;
-  if (dir > 0) {
-    remember(cafe.city, cafe.id);
-    renderTray();
-  }
-  const card = document.querySelector("#stack .swipe.is-top");
-  const advance = () => {
-    state.deckAt[state.city] = (state.deckAt[state.city] || 0) + 1;
-    lock = false;
-    if (state.view === "deck") {
-      renderDeck();
-      renderTray();
-    }
-  };
-  if (!card || reduceMotion()) { lock = true; advance(); return; }
-  lock = true;
-  card.classList.add("is-dragging");
-  card.style.transition = "transform .28s ease-in, opacity .28s ease-in";
-  card.getBoundingClientRect();
-  card.style.transform = `translate(${dir * 130}%, 20px) rotate(${dir * 14}deg)`;
-  card.style.opacity = "0";
-  setTimeout(advance, 300);
-}
-function undo() {
-  const i = state.deckAt[state.city] || 0;
-  if (i <= 0 || lock) return;
-  state.deckAt[state.city] = i - 1;
-  renderDeck();
+  const cafe = cafesIn(state.city)[i];
+  return `<button type="button" class="step" data-act="prev" aria-label="${esc(t.prevCafe)}" aria-keyshortcuts="ArrowUp k"${i <= 0 ? " disabled" : ""}>↑</button>
+    ${cafe ? saveButtonHtml(cafe) : "<span></span>"}
+    <button type="button" class="step" data-act="next" aria-label="${esc(t.nextCafe)}" aria-keyshortcuts="ArrowDown j"${i >= n - 1 ? " disabled" : ""}>↓</button>`;
 }
 function planAndEnter() {
   const saved = savedCafes(state.city);
@@ -758,7 +875,7 @@ function renderTray() {
 function openPostcard(ids, id) {
   const list = ids.filter(x => cafeById(x));
   const i = Math.max(0, list.indexOf(id));
-  state.pc = { ids: list, i };
+  state.pc = { ids: list, i, photo: 0 };
   if (state.view === "deck") {
     const at = cafesIn(state.city).findIndex(c => c.id === list[i]);
     if (at >= 0) state.deckAt[state.city] = at;
@@ -782,6 +899,7 @@ function stepPostcard(dir) {
   const pc = state.pc;
   if (!pc || pc.ids.length < 2) return;
   pc.i = (pc.i + dir + pc.ids.length) % pc.ids.length;
+  pc.photo = 0;
   const id = pc.ids[pc.i];
   if (state.view === "deck") {
     const at = cafesIn(state.city).findIndex(c => c.id === id);
@@ -789,6 +907,22 @@ function stepPostcard(dir) {
   }
   renderPostcard();
   if (state.view === "city") setActive(id, true);
+}
+function stepPhoto(dir) {
+  const pc = state.pc;
+  if (!pc) return;
+  const cafe = cafeById(pc.ids[pc.i]);
+  const photos = cafePhotos(cafe);
+  if (photos.length < 2) return;
+  pc.photo = (pc.photo + dir + photos.length) % photos.length;
+  const img = document.querySelector("#postcard .pc-media img");
+  if (img) img.src = "images/" + photos[pc.photo] + ".jpg";
+  document.querySelectorAll("#postcard .pc-dot").forEach((dot, n) => {
+    dot.classList.toggle("on", n === pc.photo);
+    dot.setAttribute("aria-selected", n === pc.photo ? "true" : "false");
+  });
+  const count = document.querySelector("#postcard .pc-count");
+  if (count) count.textContent = (pc.photo + 1) + " / " + photos.length;
 }
 function renderPostcard() {
   const pc = state.pc;
@@ -798,15 +932,28 @@ function renderPostcard() {
   const t = T[state.lang];
   const note = noteOf(cafe);
   const intro = introOf(cafe);
-  const src = photoSrc(cafe);
+  const photos = cafePhotos(cafe);
+  const pi = photos.length ? ((pc.photo || 0) % photos.length + photos.length) % photos.length : 0;
+  pc.photo = pi;
+  const src = photos.length ? "images/" + photos[pi] + ".jpg" : "";
+  preloadStems(photos);
+  const multi = photos.length > 1;
   const root = $("postcard");
   root.classList.toggle("is-plain", !src);
   const name = cafeName(cafe);
   const area = cafeArea(cafe);
   const long = name.length > 16 ? " long" : "";
+  const on = isSaved(cafe);
+  const frames = multi ? `
+    <button type="button" class="pc-nav pc-prev" data-pc="photo" data-dir="-1" aria-label="${esc(t.prevPhoto)}">‹</button>
+    <button type="button" class="pc-nav pc-next" data-pc="photo" data-dir="1" aria-label="${esc(t.nextPhoto)}">›</button>
+    <div class="pc-count">${pi + 1} / ${photos.length}</div>
+    <div class="pc-dots">${photos.map((_, n) =>
+      `<button type="button" class="pc-dot${n === pi ? " on" : ""}" data-pc="dot" data-i="${n}" aria-label="${n + 1} / ${photos.length}" aria-selected="${n === pi ? "true" : "false"}"></button>`
+    ).join("")}</div>` : "";
   root.innerHTML = `
     <button type="button" class="pc-close" data-pc="close">${esc(t.close)}</button>
-    <div class="pc-media">${src ? `<img src="${src}" alt="${esc(name)}">` : phHtml(cafe)}</div>
+    <div class="pc-media">${src ? `<img src="${src}" alt="${esc(name)}">` : phHtml(cafe)}${frames}</div>
     ${src ? `<div class="pc-shade"></div>` : ""}
     <div class="pc-copy">
       ${area ? `<p class="pc-area">${esc(area)}</p>` : ""}
@@ -814,7 +961,7 @@ function renderPostcard() {
       ${note ? `<p class="pc-note">${esc(note)}</p>` : ""}
       ${intro ? `<p class="pc-intro">${esc(intro)}</p>` : ""}
       <div class="pc-row">
-        <button type="button" data-pc="save">${esc(isSaved(cafe) ? t.saved : t.keepWord)}</button>
+        <button type="button" data-pc="save" class="${on ? "is-on" : ""}" aria-pressed="${on ? "true" : "false"}">${esc(on ? t.saved : t.keepWord)}</button>
         <a href="${mapUrl(cafe)}" target="_blank" rel="noopener">${esc(t.map)}</a>
       </div>
     </div>`;
@@ -1065,7 +1212,9 @@ function showGlobe() {
   cancelAnimationFrame(anim);
   state.view = "intro";
   appEl.hidden = true;
-  $("deck").hidden = true;
+  const deck = $("deck");
+  deck.hidden = true;
+  deck.classList.remove("is-in");
   const intro = $("intro");
   intro.hidden = false;
   intro.classList.remove("is-leaving");
@@ -1093,22 +1242,134 @@ function bind() {
   });
   $("actions").addEventListener("click", e => {
     const b = e.target.closest("[data-act]");
-    if (!b || lock) return;
+    if (!b) return;
     const act = b.dataset.act;
-    if (act === "pass") commit(-1);
-    else if (act === "keep") commit(1);
-    else if (act === "undo") undo();
-    else if (act === "reset") { state.deckAt[state.city] = 0; renderDeck(); }
-    else if (act === "route") planAndEnter();
+    if (act === "prev") stepDeck(-1);
+    else if (act === "next") stepDeck(1);
+    else if (act === "save") toggleSavedCafe(currentCafe());
   });
   $("toMap").addEventListener("click", () => enterCity(state.city));
-  $("deckMeta").addEventListener("click", () => {
+  const deckMain = document.querySelector(".deck-main");
+  deckMain.addEventListener("click", e => {
+    $("tray").classList.remove("is-open");
+    if (swallowClick) { swallowClick = false; return; }
+    if (state.view !== "deck" || state.pc) return;
+    if (e.target.closest("button, a")) return;
+    if (!e.target.closest(".swipe, .deck-meta")) return;
     const c = currentCafe();
     if (c) openPostcard(cafesIn(state.city).map(x => x.id), c.id);
   });
-  document.querySelector(".deck-main").addEventListener("click", () => {
-    $("tray").classList.remove("is-open");
+  deckMain.addEventListener("pointerdown", e => {
+    if (state.view !== "deck" || state.pc || lock || e.button > 0) return;
+    if (e.target.closest("button, a")) return;
+    const card = document.querySelector("#stack .swipe.is-top");
+    if (!card || !e.target.closest(".swipe, .deck-meta")) return;
+    deckDrag = {
+      pid: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      dx: 0,
+      dy: 0,
+      t: performance.now(),
+      card,
+      type: e.pointerType
+    };
+    try { deckMain.setPointerCapture(e.pointerId); } catch (err) { /* already released */ }
   });
+  deckMain.addEventListener("pointermove", e => {
+    if (!deckDrag || e.pointerId !== deckDrag.pid) return;
+    deckDrag.dx = e.clientX - deckDrag.x;
+    deckDrag.dy = e.clientY - deckDrag.y;
+    if (deckDrag.type !== "touch" && deckDrag.type !== "pen") return;
+    if (Math.abs(deckDrag.dy) < 8 || Math.abs(deckDrag.dy) <= Math.abs(deckDrag.dx)) return;
+    const i = state.deckAt[state.city] || 0;
+    const n = cafesIn(state.city).length;
+    let dy = deckDrag.dy;
+    if ((i <= 0 && dy > 0) || (i >= n - 1 && dy < 0)) dy *= 0.32;
+    deckDrag.card.style.transition = "none";
+    deckDrag.card.classList.add("is-dragging");
+    deckDrag.card.style.transform = `translateY(${dy}px)`;
+  });
+  const endDeckPointer = e => {
+    if (!deckDrag || e.pointerId !== deckDrag.pid) return;
+    const drag = deckDrag;
+    deckDrag = null;
+    const adx = Math.abs(drag.dx);
+    const ady = Math.abs(drag.dy);
+    const dt = Math.max(1, performance.now() - drag.t);
+    const touchLike = drag.type === "touch" || drag.type === "pen";
+    if (ady < 10 && adx < 10) {
+      drag.card.classList.remove("is-dragging");
+      drag.card.style.transform = "";
+      // Pointer capture retargets the click onto the deck, so open from the tap.
+      if (state.view === "deck" && !state.pc) {
+        const c = currentCafe();
+        if (c) {
+          swallowClick = true;
+          openPostcard(cafesIn(state.city).map(x => x.id), c.id);
+        }
+      }
+      return;
+    }
+    swallowClick = true;
+    setTimeout(() => { swallowClick = false; }, 350);
+    if (!touchLike) {
+      drag.card.classList.remove("is-dragging");
+      drag.card.style.transition = "";
+      drag.card.style.transform = "";
+      return;
+    }
+    const go = ady > adx && (ady > 54 || (ady > 26 && Math.abs(drag.dy) / dt > 0.45));
+    const dir = drag.dy < 0 ? 1 : -1;
+    const n = cafesIn(state.city).length;
+    const i = state.deckAt[state.city] || 0;
+    drag.card.classList.remove("is-dragging");
+    if (!go || i + dir < 0 || i + dir >= n) {
+      drag.card.style.transition = "transform .3s cubic-bezier(.2, .8, .2, 1)";
+      drag.card.style.transform = "translateY(0)";
+      return;
+    }
+    state.deckAt[state.city] = i + dir;
+    renderDeck({ dir: dir });
+  };
+  deckMain.addEventListener("pointerup", endDeckPointer);
+  deckMain.addEventListener("pointercancel", endDeckPointer);
+  deckMain.addEventListener("wheel", e => {
+    if (state.view !== "deck" || state.pc || !$("lightbox").hidden) return;
+    if (e.ctrlKey) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.15) return;
+    e.preventDefault();
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 18;
+    else if (e.deltaMode === 2) dy *= 400;
+    const dir = Math.sign(dy);
+    if (!dir) return;
+    // One trackpad flick is a burst of wheel events plus a tail of inertia.
+    // Lock the gesture until that tail goes quiet so a single flick
+    // cannot skip ahead by two or three cafés.
+    if (wheel.gesture || lock) {
+      clearTimeout(wheel.timer);
+      wheel.timer = setTimeout(releaseWheel, 150);
+      return;
+    }
+    if (dir !== wheel.dir) {
+      wheel.acc = 0;
+      wheel.dir = dir;
+    }
+    wheel.acc += dy;
+    clearTimeout(wheel.timer);
+    wheel.timer = setTimeout(() => {
+      wheel.acc = 0;
+      wheel.dir = 0;
+    }, 130);
+    const threshold = e.deltaMode === 0 ? 48 : 16;
+    if (Math.abs(wheel.acc) < threshold) return;
+    wheel.acc = 0;
+    wheel.gesture = true;
+    stepDeck(dir);
+    clearTimeout(wheel.timer);
+    wheel.timer = setTimeout(releaseWheel, 150);
+  }, { passive: false });
   $("tray").addEventListener("click", e => {
     const b = e.target.closest("[data-tray]");
     if (!b) return;
@@ -1118,7 +1379,10 @@ function bind() {
     else if (kind === "remove") {
       forget(state.city, b.dataset.id);
       renderTray();
-      if (state.view === "deck" && !lock) renderDeck();
+      if (state.view === "deck") {
+        if (lock) deckDirty = true;
+        else renderDeck();
+      }
     } else if (kind === "open") {
       openPostcard(cafesIn(state.city).map(c => c.id), b.dataset.id);
     }
@@ -1128,12 +1392,9 @@ function bind() {
     if (!b || !state.pc) return;
     const cafe = cafeById(state.pc.ids[state.pc.i]);
     if (b.dataset.pc === "close") closePostcard();
-    else if (b.dataset.pc === "save" && cafe) {
-      if (isSaved(cafe)) forget(cafe.city, cafe.id);
-      else remember(cafe.city, cafe.id);
-      renderPostcard();
-      if (state.view === "deck") renderTray();
-    }
+    else if (b.dataset.pc === "save" && cafe) toggleSavedCafe(cafe);
+    else if (b.dataset.pc === "photo") stepPhoto(Number(b.dataset.dir) || 1);
+    else if (b.dataset.pc === "dot") stepPhoto(Number(b.dataset.i) - (state.pc.photo || 0));
   });
   let pcDrag = null;
   $("postcard").addEventListener("pointerdown", e => {
@@ -1145,9 +1406,14 @@ function bind() {
     const dx = e.clientX - pcDrag.x;
     const dy = e.clientY - pcDrag.y;
     pcDrag = null;
+    const cafe = state.pc && cafeById(state.pc.ids[state.pc.i]);
+    const multi = cafe && cafePhotos(cafe).length > 1;
     if (dy > 70 && dy > Math.abs(dx)) closePostcard();
-    else if (dx <= -48 && Math.abs(dx) > Math.abs(dy)) stepPostcard(1);
-    else if (dx >= 48 && Math.abs(dx) > Math.abs(dy)) stepPostcard(-1);
+    else if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)) {
+      const dir = dx < 0 ? 1 : -1;
+      if (multi) stepPhoto(dir);
+      else stepPostcard(dir);
+    }
   });
   $("expandBtn").addEventListener("click", () => {
     state.expanded = !state.expanded;
@@ -1190,8 +1456,14 @@ function bind() {
       return;
     }
     if (state.pc) {
-      if (e.key === "ArrowRight") stepPostcard(1);
-      if (e.key === "ArrowLeft") stepPostcard(-1);
+      const cafe = cafeById(state.pc.ids[state.pc.i]);
+      const multi = cafe && cafePhotos(cafe).length > 1;
+      if (e.key === "ArrowRight") { e.preventDefault(); multi ? stepPhoto(1) : stepPostcard(1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); multi ? stepPhoto(-1) : stepPostcard(-1); }
+      else if ((e.key === " " || e.key === "Enter") && !e.repeat && cafe) {
+        e.preventDefault();
+        toggleSavedCafe(cafe);
+      }
       return;
     }
     if (state.view === "intro") {
@@ -1201,11 +1473,14 @@ function bind() {
       return;
     }
     if (state.view !== "deck") return;
-    if (e.key === "ArrowLeft") { e.preventDefault(); commit(-1); }
-    else if (e.key === "ArrowRight") { e.preventDefault(); commit(1); }
-    else if (e.key === "ArrowUp" || e.key === "Enter") {
-      const c = currentCafe();
-      if (c) openPostcard(cafesIn(state.city).map(x => x.id), c.id);
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); stepDeck(1); }
+    else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); stepDeck(-1); }
+    else if (e.key === " " || e.key === "Enter") {
+      if (e.repeat) return;
+      if (e.key === "Enter" && e.target.closest && e.target.closest("button, a")) return;
+      e.preventDefault();
+      toggleSavedCafe(currentCafe());
     }
   });
   $("legend").addEventListener("click", e => {

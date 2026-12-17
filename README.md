@@ -10,7 +10,7 @@ Reviews tell you how the latte tastes. They don't tell you whether you can sit a
 
 ## What it does
 
-- **A short globe intro**, then a swipe deck for the city: left to skip, right to save.
+- **A short globe intro**, then a vertical deck for the city: scroll between cafés, and save the ones worth going back to.
 - **A list of the cafés you saved**, kept in the browser, and a route button that opens the city map with those cafés highlighted.
 - **A postcard** for each café: the photo full-bleed, the name over it.
 - **A street map for each city.** Numbered pins joined by a line; scroll the list and the map flies to each café.

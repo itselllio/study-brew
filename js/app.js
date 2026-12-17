@@ -1036,11 +1036,23 @@ function lineCafes(cafes) {
     .map(id => byId.get(id))
     .filter(c => c && c.lat != null && c.lng != null);
 }
+function framePins() {
+  if (!map) return;
+  const cfg = cityById(state.city);
+  const size = map.getSize();
+  const pinned = cafesIn(state.city).filter(c => c.lat != null && c.lng != null);
+  if (size.x < 20 || size.y < 20 || !pinned.length) {
+    if (cfg && size.x >= 20 && size.y >= 20) map.setView(cfg.center, cfg.zoom, { animate: false });
+    return;
+  }
+  const bounds = L.latLngBounds(pinned.map(c => [c.lat, c.lng]));
+  const pad = size.x < 700 ? 22 : 44;
+  map.fitBounds(bounds, { padding: [pad, pad], maxZoom: 15, animate: false });
+}
 function renderMarkers(resetView) {
   layer.clearLayers();
   markers = {};
-  const cfg = cityById(state.city);
-  if (resetView) map.setView(cfg.center, cfg.zoom, { animate: false });
+  if (resetView) framePins();
   const cafes = cafesIn(state.city);
   const line = lineCafes(cafes);
   if (line.length > 1) {
@@ -1186,7 +1198,11 @@ function enterCity(id, opts) {
   renderNav();
   requestAnimationFrame(() => {
     renderCity(true);
-    setTimeout(() => { if (map) map.invalidateSize(); }, 60);
+    setTimeout(() => {
+      if (!map) return;
+      map.invalidateSize();
+      framePins();
+    }, 80);
   });
 }
 function showDeck(id) {

@@ -187,8 +187,11 @@ function paperFor(id) {
 }
 function phHtml(c) {
   const name = cafeName(c);
-  const short = name.length <= 8 ? " short" : "";
-  return `<div class="ph" style="background:${paperFor(c.id)}"><span class="ph-mark">study brew</span><p class="ph-name${short}">${esc(name)}</p></div>`;
+  const tier = name.length > 20 ? " long" : name.length <= 8 ? " short" : "";
+  return `<div class="ph" style="background:${paperFor(c.id)}"><span class="ph-mark">study brew</span><p class="ph-name${tier}">${esc(name)}</p></div>`;
+}
+function igHandle(c) {
+  return String(c && c.ig || "").replace(/^@/, "").trim();
 }
 function readSaved() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; }
@@ -420,7 +423,8 @@ function placePins() {
   pts.forEach(({ c, el, p, raw }) => {
     if (!el || !p) return;
     const visible = d3.geoDistance(c.geo, center) < Math.PI / 2 - 0.06;
-    const underLens = lensOn && raw && Math.hypot(raw[0] - lx, raw[1] - ly) < lr * 0.92;
+    // Hide a neighbour whose label would sit under the lens, not only a pin whose point does.
+    const underLens = lensOn && raw && Math.hypot(raw[0] - lx, raw[1] - ly) < lr + (G.mobile ? 20 : 64);
     el.style.left = p[0] + "px";
     el.style.top = p[1] + "px";
     el.classList.toggle("hidden", !visible || (lensOn && c.id === state.city) || underLens);
@@ -476,11 +480,14 @@ function showLens() {
   const t = T[state.lang];
   const lr = G.mobile ? Math.min(G.W * 0.44, 172) : Math.min(G.H * 0.31, 248);
   const ts = G.mobile ? 34 : 48;
-  const rr = lr - ts * 0.6 - 12;
   const ids = cityPhotos(state.city);
   const n = ids.length ? Math.max(ids.length, G.mobile ? 12 : 16) : 0;
+  // No photos yet: keep the paper disc, and give the name the room the ring would have used.
+  const rr = n ? lr - ts * 0.6 - 12 : lr * 0.72;
   const p = proj(city.geo);
   const lens = $("lens");
+  const gname = globeName(city);
+  lens.classList.toggle("is-bare", n === 0 && cafesIn(city.id).length > 0);
   lens.style.left = p[0] + "px";
   lens.style.top = p[1] + "px";
   lens.style.setProperty("--lr", lr + "px");
@@ -496,7 +503,7 @@ function showLens() {
     <div class="ring">${thumbs}</div>
     <div class="lcenter">
       <span class="nt">${DATA.cities.findIndex(c => c.id === city.id) + 1}</span>
-      <h1 class="lname">${esc(globeName(city))}</h1>
+      <h1 class="lname${gname.length > 12 ? " long" : ""}">${esc(gname)}</h1>
       <div class="lsub">${esc(city.sub_en || "")}</div>
       <button class="enter" id="enterBtn" type="button">${t.enter(cafesIn(city.id).length)}</button>
     </div>`;
@@ -681,6 +688,7 @@ function refreshCardText(card, cafe) {
   if (el) {
     el.textContent = name;
     el.classList.toggle("short", name.length <= 8);
+    el.classList.toggle("long", name.length > 20);
   }
 }
 function preloadAround(i) {
@@ -944,6 +952,7 @@ function renderPostcard() {
   const area = cafeArea(cafe);
   const long = name.length > 16 ? " long" : "";
   const on = isSaved(cafe);
+  const ig = igHandle(cafe);
   const frames = multi ? `
     <button type="button" class="pc-nav pc-prev" data-pc="photo" data-dir="-1" aria-label="${esc(t.prevPhoto)}">‹</button>
     <button type="button" class="pc-nav pc-next" data-pc="photo" data-dir="1" aria-label="${esc(t.nextPhoto)}">›</button>
@@ -962,6 +971,7 @@ function renderPostcard() {
       ${intro ? `<p class="pc-intro">${esc(intro)}</p>` : ""}
       <div class="pc-row">
         <button type="button" data-pc="save" class="${on ? "is-on" : ""}" aria-pressed="${on ? "true" : "false"}">${esc(on ? t.saved : t.keepWord)}</button>
+        ${ig ? `<a href="https://www.instagram.com/${encodeURIComponent(ig)}/" target="_blank" rel="noopener">@${esc(ig)}</a>` : ""}
         <a href="${mapUrl(cafe)}" target="_blank" rel="noopener">${esc(t.map)}</a>
       </div>
     </div>`;
@@ -1046,7 +1056,7 @@ function framePins() {
     return;
   }
   const bounds = L.latLngBounds(pinned.map(c => [c.lat, c.lng]));
-  const pad = size.x < 700 ? 22 : 44;
+  const pad = size.x < 700 ? 36 : 56;
   map.fitBounds(bounds, { padding: [pad, pad], maxZoom: 15, animate: false });
 }
 function renderMarkers(resetView) {

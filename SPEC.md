@@ -27,10 +27,10 @@ python3 -m http.server 8765
 ## Screens
 
 1. **Intro.** A globe spins onto the home city in about 1.5 seconds, fully inside the frame. Skip, Enter, or the wordmark jumps to the deck. Arrow keys move the globe to another city first.
-2. **Homepage.** The original half-globe, with pins, hint, tagline, and legend. It settles with no lens. Tapping a pin, a nav city, or a legend city turns the globe and brings in the lens (photo ring, city name, `进入 · N 家咖啡店 →`). Another city swaps the lens. Clicking the empty globe or Escape clears it. The enter link opens that city's deck. Nothing opens on its own. The heading is only the active language (`杭州` or `Hangzhou`), with one caption of that city's subtitle and café count (`家 · 10 家咖啡店` / `home sweet home · 10 cafés`). The deck shows one café at a time. Scrolling down, or ArrowDown / `j`, moves to the next café; scrolling up, or ArrowUp / `k`, moves back. A trackpad flick is debounced so one gesture advances one café, and the deck stops at the first and last. Touch swipes the same way. Space or Enter saves or unsaves the café on screen and does not advance. The count reads `1 / 10`. ↑ and ↓ do what the wheel does. A tap on the photo, or on the name under it, opens the postcard. The link under the card opens the full city map.
+2. **Homepage.** Five cities, in nav order: Hangzhou, Ann Arbor, New York, San Francisco, Shanghai. The original half-globe, with pins, hint, tagline, and legend. It settles with no lens. Tapping a pin, a nav city, or a legend city turns the globe and brings in the lens (photo ring, city name, `进入 · N 家咖啡店 →`). Another city swaps the lens. Clicking the empty globe or Escape clears it. The enter link opens that city's deck. Nothing opens on its own. A city whose cafés have no photos yet (San Francisco, until pictures are added) gets the same paper lens with the name and the enter link, and no empty frames. The heading is only the active language (`杭州` or `Hangzhou`), with one caption of that city's subtitle and café count (`家 · 10 家咖啡店` / `home sweet home · 10 cafés`). The deck shows one café at a time. Scrolling down, or ArrowDown / `j`, moves to the next café; scrolling up, or ArrowUp / `k`, moves back. A trackpad flick is debounced so one gesture advances one café, and the deck stops at the first and last. Touch swipes the same way. Space or Enter saves or unsaves the café on screen and does not advance. The count reads `1 / 10`. ↑ and ↓ do what the wheel does. A tap on the photo, or on the name under it, opens the postcard. The link under the card opens the full city map.
 3. **My list.** Saved cafés for the current city, stored in `localStorage` under `studybrew.saved.v1` as `{ "Hangzhou": ["shenmegui"] }`. Removing one there does not require a swipe. **生成路线 / Plan route** opens the city map with those cafés highlighted.
 4. **Postcard.** Full-bleed photo, no frame. Name in the serif, then the one-line note, the area, an optional intro, and the external map link. Close, Escape, or swipe down. A café with one photo still swipes sideways to the next café. A café with several photos shows the first on the card and in the list; inside the postcard, dots, side arrows, and a sideways swipe move through that café's photos. ArrowLeft and ArrowRight do the same. A café with no photo gets a paper card instead of an empty box.
-5. **City page.** The map and the scrolling list stay. Back returns to that city's deck, not to the globe. Tapping a list card or a pin opens the postcard. Cafés with `lat`/`lng` null stay in the list and off the map.
+5. **City page.** The map and the scrolling list stay. Back returns to that city's deck, not to the globe. Tapping a list card or a pin opens the postcard. The map opens framed on every pin (`fitBounds`), so a spread-out city such as San Francisco or New York shows the whole set. `zoom` is only the fallback when a city has no coordinates yet. Cafés with `lat`/`lng` null stay in the list and off the map. A café with no photo is a text card in the list: name, area, note, address. No empty image box.
 
 Cities with no cafés (Shanghai, until some are added) show a short "coming soon" card. Adding cafés is data only.
 
@@ -88,9 +88,9 @@ A café with more than one picture adds `photos`, primary first, and keeps `phot
 "photos": ["ping-1", "ping-2"]
 ```
 
-- `cities` order is the order of the nav. `id` is stable. Ann Arbor's id is still `"Michigan"` because that is what existing cafés use. The labels are `name_zh` / `name_en`.
-- `route` is the dotted life-line on the globe only. Shanghai is a city, and not on that line.
-- `geo` is `[longitude, latitude]` for the globe. `center` is `[latitude, longitude]` for Leaflet. `zoom` is the city map's opening zoom.
+- `cities` order is the order of the nav. `id` is stable. Ann Arbor's id is still `"Michigan"` because that is what existing cafés use. San Francisco's id is `"sf"`. The labels are `name_zh` / `name_en`.
+- `route` is the dotted life-line on the globe only. It stays Hangzhou → Ann Arbor → New York. San Francisco and Shanghai are cities on the globe, and not on that line.
+- `geo` is `[longitude, latitude]` for the globe. `center` is `[latitude, longitude]` for Leaflet. `zoom` is the fallback when the city has no pins. When cafés have coordinates, the map opens on `fitBounds` of those pins instead.
 - `maps`: `"amap"` (Hangzhou, Shanghai) or `"google"` (everywhere else). The external link uses the address.
 - `photos` on a city are ids of files in `images/`, shown in the strip at the top of the city page and in the globe's photo ring. Every café photo is appended after them, including each extra frame in a café's own `photos` list.
 - Café `photo` is the primary file stem: `"shenmegui"` means `images/shenmegui.jpg`. It is the picture on the deck card and in the city list. `""` means no photo; the deck and the postcard draw a typographic card. A missing file does the same.
@@ -100,6 +100,7 @@ A café with more than one picture adds `photos`, primary first, and keeps `phot
 - `note_zh` / `note_en` are the one line on the card. Leave `""` if there isn't one. Each language uses only its own note.
 - `intro_zh` / `intro_en` are optional. Omit them, or use `""`, when there is nothing to say. A non-empty intro is a short paragraph on the postcard, under the note.
 - `tags` are keys into `tags`. Unknown keys are ignored.
+- `ig`, when present, is an Instagram handle without `@`. The postcard shows it as a small link next to the map link. Omit it when there is no public account. It stays off the deck card.
 
 ### Add a café
 

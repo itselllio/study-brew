@@ -106,7 +106,37 @@ const state = {
   expanded: false,
   userScrolled: false,
   pc: null,
-  picked: null
+  picked: null,
+  hood: {}
+};
+
+/* Neighborhood groups, matched on area_en. Empty cities (Shanghai) get no bar. */
+const HOODS = {
+  Hangzhou: [
+    { id: "shangcheng", zh: "上城", en: "Shangcheng", areas: ["Shangcheng District"] },
+    { id: "gongshu", zh: "拱墅", en: "Gongshu", areas: ["Gongshu District"] },
+    { id: "xihu", zh: "西湖", en: "West Lake", areas: ["Xihu District"] }
+  ],
+  Michigan: [
+    { id: "downtown", zh: "市中心", en: "Downtown", areas: ["Ann Arbor · Downtown", "Ann Arbor · Main Street"] },
+    { id: "campus", zh: "校园", en: "Campus", areas: ["Ann Arbor · Near Central Campus", "Ann Arbor · South University"] },
+    { id: "canton", zh: "坎顿", en: "Canton", areas: ["Canton"] }
+  ],
+  "New York": [
+    { id: "east", zh: "东村", en: "East Village", areas: ["East Village", "Alphabet City"] },
+    { id: "village", zh: "诺丽塔 · 西村", en: "Nolita / West Village", areas: ["Nolita", "West Village", "SoHo", "NoHo", "NoHo · Multiple NYC locations"] },
+    { id: "fidi", zh: "金融区", en: "FiDi", areas: ["Financial District"] },
+    { id: "midtown", zh: "中城", en: "Midtown", areas: ["Midtown", "Midtown East", "NoMad"] },
+    { id: "brooklyn", zh: "布鲁克林", en: "Brooklyn", areas: ["Williamsburg, Brooklyn", "Bushwick, Brooklyn", "Greenpoint, Brooklyn"] }
+  ],
+  sf: [
+    { id: "mission", zh: "米慎", en: "Mission", areas: ["Mission"] },
+    { id: "soma", zh: "南市场 · 金融区", en: "SoMa / FiDi", areas: ["SoMa", "Ferry Building", "Financial District"] },
+    { id: "north", zh: "北滩 · 滨海", en: "North Beach / Marina", areas: ["North Beach", "Russian Hill", "Cow Hollow", "Marina"] },
+    { id: "castro", zh: "卡斯特罗 · 海特", en: "Castro / Haight", areas: ["Castro", "Haight", "Lower Haight"] },
+    { id: "sunset", zh: "里士满 · 日落", en: "Richmond / Sunset", areas: ["Inner Richmond", "Inner Sunset", "Outer Sunset", "Ocean Beach"] },
+    { id: "bernal", zh: "伯纳尔高地", en: "Bernal Heights", areas: ["Bernal Heights"] }
+  ]
 };
 
 let DATA = null;
@@ -144,6 +174,20 @@ function reduceMotion() {
 }
 function cityById(id) { return DATA.cities.find(c => c.id === id); }
 function cafesIn(id) { return DATA.cafes.filter(c => c.city === id); }
+function hoodGroups(cityId) {
+  return (HOODS[cityId] || []).filter(g => cafesIn(cityId).some(c => g.areas.includes(c.area_en)));
+}
+function activeHood(cityId) {
+  const id = state.hood[cityId] || "";
+  return hoodGroups(cityId).find(g => g.id === id) || null;
+}
+function visibleCafes(id) {
+  const all = cafesIn(id);
+  const hood = activeHood(id);
+  if (!hood) return all;
+  const areas = new Set(hood.areas);
+  return all.filter(c => areas.has(c.area_en));
+}
 function cafeById(id) { return DATA.cafes.find(c => c.id === id); }
 function noteOf(c) {
   return state.lang === "en" ? (c.note_en || "") : (c.note_zh || "");
@@ -220,7 +264,7 @@ function forget(city, id) {
   writeSaved(all);
 }
 function currentCafe() {
-  const list = cafesIn(state.city);
+  const list = visibleCafes(state.city);
   return list[state.deckAt[state.city] || 0] || null;
 }
 function mapUrl(c) {
@@ -236,18 +280,94 @@ function cityName(city) {
   return state.lang === "zh" ? city.name_zh : city.name_en;
 }
 function cityCaption(city) {
-  const n = cafesIn(city.id).length;
+  const n = visibleCafes(city.id).length;
   const sub = state.lang === "zh" ? (city.sub_zh || "") : (city.sub_en || "");
   const count = state.lang === "zh" ? `${n} 家咖啡店` : `${n} café${n === 1 ? "" : "s"}`;
   return sub ? `${sub} · ${count}` : count;
 }
-function cityPhotos(id) {
+function collectPhotos(id, cafes) {
   const city = cityById(id);
   const ids = [...(city.photos || [])];
-  cafesIn(id).forEach(c => {
+  cafes.forEach(c => {
     cafePhotos(c).forEach(p => { if (p && !ids.includes(p)) ids.push(p); });
   });
   return ids;
+}
+function cityPhotos(id) { return collectPhotos(id, cafesIn(id)); }
+function galleryPhotos(id) { return collectPhotos(id, visibleCafes(id)); }
+
+let hoodReveal = false;
+let hoodSig = "";
+const hoodScroll = {};
+function hoodButton(id, zh, en, on) {
+  return `<button type="button" class="hood${on ? " on" : ""}" data-hood="${esc(id)}" aria-pressed="${on ? "true" : "false"}"><span class="zh">${esc(zh)}</span><span class="slash">/</span><span class="en">${esc(en)}</span></button>`;
+}
+function revealActiveHood(row) {
+  if (!row || !row.getClientRects().length) return;
+  const on = row.querySelector(".hood.on");
+  if (!on) return;
+  const pad = 14;
+  const start = on.offsetLeft;
+  const end = start + on.offsetWidth;
+  const viewL = row.scrollLeft;
+  const viewR = viewL + row.clientWidth;
+  if (start >= viewL + pad && end <= viewR - pad) {
+    hoodScroll[state.city] = row.scrollLeft;
+    return;
+  }
+  let left = viewL;
+  if (end > viewR - pad) left = end - row.clientWidth + pad;
+  if (start < left + pad) left = Math.max(0, start - pad);
+  row.scrollLeft = left;
+  hoodScroll[state.city] = left;
+}
+function renderHoods() {
+  const el = $("hoods");
+  if (!el || !DATA) return;
+  const onView = state.view === "deck" || state.view === "city";
+  const groups = hoodGroups(state.city);
+  const show = onView && groups.length > 0 && cafesIn(state.city).length > 0;
+  const active = state.hood[state.city] || "";
+  const sig = (show ? "1" : "0") + "|" + state.view + "|" + state.city + "|" + active + "|" + groups.map(g => g.id).join(",");
+  if (sig !== hoodSig) {
+    hoodSig = sig;
+    if (!show) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+    el.hidden = false;
+    el.innerHTML = `<div class="hood-row">${hoodButton("", "全部", "All", !active)}${groups.map(g => hoodButton(g.id, g.zh, g.en, g.id === active)).join("")}</div>`;
+    const row = el.querySelector(".hood-row");
+    if (row && !hoodReveal) row.scrollLeft = hoodScroll[state.city] || 0;
+  }
+  revealActiveHood(el.querySelector(".hood-row"));
+}
+function setHood(id) {
+  const next = id || "";
+  const changed = (state.hood[state.city] || "") !== next;
+  state.hood[state.city] = next;
+  if (changed) {
+    state.deckAt[state.city] = 0;
+    resetWheel();
+    deckToken += 1;
+    deckQueued = 0;
+    lock = false;
+    state.active = null;
+    state.userScrolled = false;
+  }
+  hoodReveal = true;
+  if (state.view === "deck") {
+    if (changed) renderDeck();
+    else renderHoods();
+  } else if (state.view === "city") {
+    if (changed) renderCity(true, true);
+    else {
+      renderHoods();
+      if (map) framePins(true);
+    }
+  } else renderHoods();
+  hoodReveal = false;
 }
 
 /* ---------- chrome ---------- */
@@ -628,7 +748,7 @@ function releaseWheel() {
   wheel.dir = 0;
 }
 function deckIndex() {
-  const n = cafesIn(state.city).length;
+  const n = visibleCafes(state.city).length;
   let i = state.deckAt[state.city] || 0;
   if (i < 0) i = 0;
   if (n && i >= n) i = n - 1;
@@ -637,9 +757,10 @@ function deckIndex() {
 }
 function renderDeck(opts) {
   opts = opts || {};
+  renderHoods();
   const city = cityById(state.city);
   const t = T[state.lang];
-  const cafes = cafesIn(state.city);
+  const cafes = visibleCafes(state.city);
   $("deckTitle").textContent = cityName(city);
   $("deckSub").textContent = cityCaption(city);
   $("toMap").textContent = t.toMap;
@@ -692,7 +813,7 @@ function refreshCardText(card, cafe) {
   }
 }
 function preloadAround(i) {
-  const cafes = cafesIn(state.city);
+  const cafes = visibleCafes(state.city);
   [i - 1, i, i + 1].forEach(k => {
     if (k < 0 || k >= cafes.length) return;
     preloadStems(cafePhotos(cafes[k]));
@@ -780,7 +901,7 @@ function nudgeDeck(dir) {
   }, 140);
 }
 function stepDeck(dir) {
-  const cafes = cafesIn(state.city);
+  const cafes = visibleCafes(state.city);
   if (!cafes.length || state.view !== "deck") return;
   if (lock) {
     deckQueued = dir;
@@ -850,7 +971,7 @@ function soonHtml(city) {
 }
 function actionHtml(i, n) {
   const t = T[state.lang];
-  const cafe = cafesIn(state.city)[i];
+  const cafe = visibleCafes(state.city)[i];
   return `<button type="button" class="step" data-act="prev" aria-label="${esc(t.prevCafe)}" aria-keyshortcuts="ArrowUp k"${i <= 0 ? " disabled" : ""}>↑</button>
     ${cafe ? saveButtonHtml(cafe) : "<span></span>"}
     <button type="button" class="step" data-act="next" aria-label="${esc(t.nextCafe)}" aria-keyshortcuts="ArrowDown j"${i >= n - 1 ? " disabled" : ""}>↓</button>`;
@@ -858,6 +979,7 @@ function actionHtml(i, n) {
 function planAndEnter() {
   const saved = savedCafes(state.city);
   if (!saved.length) return;
+  state.hood[state.city] = "";
   const planned = (typeof planRoute === "function" ? planRoute(saved) : saved).filter(Boolean);
   enterCity(state.city, { route: true, planned });
 }
@@ -885,7 +1007,7 @@ function openPostcard(ids, id) {
   const i = Math.max(0, list.indexOf(id));
   state.pc = { ids: list, i, photo: 0 };
   if (state.view === "deck") {
-    const at = cafesIn(state.city).findIndex(c => c.id === list[i]);
+    const at = visibleCafes(state.city).findIndex(c => c.id === list[i]);
     if (at >= 0) state.deckAt[state.city] = at;
   }
   $("tray").classList.remove("is-open");
@@ -910,7 +1032,7 @@ function stepPostcard(dir) {
   pc.photo = 0;
   const id = pc.ids[pc.i];
   if (state.view === "deck") {
-    const at = cafesIn(state.city).findIndex(c => c.id === id);
+    const at = visibleCafes(state.city).findIndex(c => c.id === id);
     if (at >= 0) state.deckAt[state.city] = at;
   }
   renderPostcard();
@@ -1034,7 +1156,7 @@ function updateLabels() {
 function updateNote() {
   const t = T[state.lang];
   const lines = [];
-  if (cafesIn(state.city).some(c => c.lat == null || c.lng == null)) lines.push(t.noPin);
+  if (visibleCafes(state.city).some(c => c.lat == null || c.lng == null)) lines.push(t.noPin);
   if (tilesFailed) lines.push(t.noTiles);
   $("mapnote").hidden = !lines.length;
   $("mapnote").innerHTML = lines.map(esc).join("<br>");
@@ -1046,24 +1168,26 @@ function lineCafes(cafes) {
     .map(id => byId.get(id))
     .filter(c => c && c.lat != null && c.lng != null);
 }
-function framePins() {
+function framePins(animate) {
   if (!map) return;
   const cfg = cityById(state.city);
   const size = map.getSize();
-  const pinned = cafesIn(state.city).filter(c => c.lat != null && c.lng != null);
+  const pinned = visibleCafes(state.city).filter(c => c.lat != null && c.lng != null);
   if (size.x < 20 || size.y < 20 || !pinned.length) {
     if (cfg && size.x >= 20 && size.y >= 20) map.setView(cfg.center, cfg.zoom, { animate: false });
     return;
   }
   const bounds = L.latLngBounds(pinned.map(c => [c.lat, c.lng]));
   const pad = size.x < 700 ? 36 : 56;
-  map.fitBounds(bounds, { padding: [pad, pad], maxZoom: 15, animate: false });
+  const opts = { padding: [pad, pad], maxZoom: 15 };
+  if (animate && !reduceMotion()) map.flyToBounds(bounds, Object.assign({ duration: 0.7 }, opts));
+  else map.fitBounds(bounds, Object.assign({ animate: false }, opts));
 }
-function renderMarkers(resetView) {
+function renderMarkers(resetView, animate) {
   layer.clearLayers();
   markers = {};
-  if (resetView) framePins();
-  const cafes = cafesIn(state.city);
+  if (resetView) framePins(!!animate);
+  const cafes = visibleCafes(state.city);
   const line = lineCafes(cafes);
   if (line.length > 1) {
     const pts = line.map(c => [c.lat, c.lng]);
@@ -1093,11 +1217,12 @@ function renderMarkers(resetView) {
   updateLabels();
 }
 function renderList() {
+  renderHoods();
   const t = T[state.lang];
   const k = state.city;
   const city = cityById(k);
-  const cafes = cafesIn(k);
-  const photos = cityPhotos(k);
+  const cafes = visibleCafes(k);
+  const photos = galleryPhotos(k);
   const routed = new Set(state.routeMode ? state.routeIds : []);
   const folio = DATA.cities.findIndex(c => c.id === k) + 1;
   listEl.innerHTML = `
@@ -1172,7 +1297,7 @@ function observeCards() {
   }, { root: listEl, rootMargin: "-35% 0px -60% 0px", threshold: 0 });
   listEl.querySelectorAll(".card").forEach(c => io.observe(c));
 }
-function renderCity(resetView) {
+function renderCity(resetView, animate) {
   if (resetView) {
     state.active = null;
     state.userScrolled = false;
@@ -1182,7 +1307,7 @@ function renderCity(resetView) {
   const active = state.active;
   ensureMap();
   map.invalidateSize();
-  renderMarkers(!!resetView);
+  renderMarkers(!!resetView, !!animate);
   renderList();
   if (!resetView) {
     listEl.scrollTop = top;
@@ -1209,9 +1334,9 @@ function enterCity(id, opts) {
   requestAnimationFrame(() => {
     renderCity(true);
     setTimeout(() => {
-      if (!map) return;
+      if (!map || state.view !== "city") return;
       map.invalidateSize();
-      framePins();
+      framePins(!!activeHood(state.city));
     }, 80);
   });
 }
@@ -1246,6 +1371,7 @@ function showGlobe() {
   intro.classList.remove("is-leaving");
   renderNav();
   renderIntroCopy();
+  renderHoods();
   state.picked = null;
   hideLens();
   sizes();
@@ -1275,6 +1401,27 @@ function bind() {
     else if (act === "save") toggleSavedCafe(currentCafe());
   });
   $("toMap").addEventListener("click", () => enterCity(state.city));
+  const hoodEl = $("hoods");
+  hoodEl.addEventListener("click", e => {
+    const b = e.target.closest("[data-hood]");
+    if (!b) return;
+    const row = b.closest(".hood-row");
+    if (row) hoodScroll[state.city] = row.scrollLeft;
+    setHood(b.dataset.hood || "");
+  });
+  hoodEl.addEventListener("scroll", e => {
+    if (e.target.classList && e.target.classList.contains("hood-row")) hoodScroll[state.city] = e.target.scrollLeft;
+  }, true);
+  document.querySelectorAll(".hoods").forEach(el => {
+    el.addEventListener("wheel", e => {
+      const row = el.querySelector(".hood-row");
+      if (!row || row.scrollWidth <= row.clientWidth + 2) return;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      row.scrollLeft += e.deltaY;
+      hoodScroll[state.city] = row.scrollLeft;
+      e.preventDefault();
+    }, { passive: false });
+  });
   const deckMain = document.querySelector(".deck-main");
   deckMain.addEventListener("click", e => {
     $("tray").classList.remove("is-open");
@@ -1283,7 +1430,7 @@ function bind() {
     if (e.target.closest("button, a")) return;
     if (!e.target.closest(".swipe, .deck-meta")) return;
     const c = currentCafe();
-    if (c) openPostcard(cafesIn(state.city).map(x => x.id), c.id);
+    if (c) openPostcard(visibleCafes(state.city).map(x => x.id), c.id);
   });
   deckMain.addEventListener("pointerdown", e => {
     if (state.view !== "deck" || state.pc || lock || e.button > 0) return;
@@ -1309,7 +1456,7 @@ function bind() {
     if (deckDrag.type !== "touch" && deckDrag.type !== "pen") return;
     if (Math.abs(deckDrag.dy) < 8 || Math.abs(deckDrag.dy) <= Math.abs(deckDrag.dx)) return;
     const i = state.deckAt[state.city] || 0;
-    const n = cafesIn(state.city).length;
+    const n = visibleCafes(state.city).length;
     let dy = deckDrag.dy;
     if ((i <= 0 && dy > 0) || (i >= n - 1 && dy < 0)) dy *= 0.32;
     deckDrag.card.style.transition = "none";
@@ -1332,7 +1479,7 @@ function bind() {
         const c = currentCafe();
         if (c) {
           swallowClick = true;
-          openPostcard(cafesIn(state.city).map(x => x.id), c.id);
+          openPostcard(visibleCafes(state.city).map(x => x.id), c.id);
         }
       }
       return;
@@ -1347,7 +1494,7 @@ function bind() {
     }
     const go = ady > adx && (ady > 54 || (ady > 26 && Math.abs(drag.dy) / dt > 0.45));
     const dir = drag.dy < 0 ? 1 : -1;
-    const n = cafesIn(state.city).length;
+    const n = visibleCafes(state.city).length;
     const i = state.deckAt[state.city] || 0;
     drag.card.classList.remove("is-dragging");
     if (!go || i + dir < 0 || i + dir >= n) {
@@ -1361,6 +1508,7 @@ function bind() {
   deckMain.addEventListener("pointerup", endDeckPointer);
   deckMain.addEventListener("pointercancel", endDeckPointer);
   deckMain.addEventListener("wheel", e => {
+    if (e.target.closest(".hoods")) return;
     if (state.view !== "deck" || state.pc || !$("lightbox").hidden) return;
     if (e.ctrlKey) return;
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.15) return;
@@ -1462,7 +1610,7 @@ function bind() {
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-photo]");
     if (!b) return;
-    const ids = cityPhotos(b.dataset.set);
+    const ids = galleryPhotos(b.dataset.set);
     openLB(ids, Math.max(0, ids.indexOf(b.dataset.photo)));
   });
   ["wheel", "touchmove", "keydown"].forEach(ev => {
@@ -1529,6 +1677,7 @@ function bind() {
       if (lensOn) { rot = targetRot(state.city); draw(); showLens(); }
       else draw();
     } else if (state.view === "city" && map) map.invalidateSize();
+    revealActiveHood(document.querySelector("#hoods .hood-row"));
   });
   let globeDrag = null;
   cv.addEventListener("pointerdown", e => {

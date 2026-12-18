@@ -92,7 +92,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .lang b { color: var(--ink); font-weight: 600; }
 
 .shell { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
-.intro[hidden], .deck[hidden], .app[hidden], .postcard[hidden], .lightbox[hidden] { display: none !important; }
+.intro[hidden], .deck[hidden], .app[hidden], .postcard[hidden], .lightbox[hidden], .hoods[hidden] { display: none !important; }
 
 /* ---------- homepage globe (original half-disc, lens, ring) ---------- */
 #intro {
@@ -232,6 +232,58 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   letter-spacing: .04em;
 }
 .deck-sub { margin: 2px 0 0; font-size: 12px; letter-spacing: .01em; color: var(--muted); }
+
+/* Neighborhood filter. Upright serif, one scrolling row, no chrome. */
+.hoods {
+  flex: 0 0 auto;
+  min-width: 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.hood-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  padding: 8px 28px 9px;
+}
+.hood-row::-webkit-scrollbar { display: none; }
+.hood {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: .32em;
+  padding: 4px 10px 5px;
+  border-radius: 999px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+.hood .zh {
+  font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+  font-style: normal;
+  font-weight: 500;
+  font-synthesis: none;
+}
+.hood .en, .hood .slash {
+  font-family: "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
+  font-style: normal;
+  font-weight: 400;
+  font-synthesis: none;
+}
+.hood .slash { color: var(--faint); }
+.hood.on { background: var(--paper); color: var(--ink); }
+.hood.on .slash { color: var(--muted); }
+.hood:hover { color: var(--ink); }
 
 .stack {
   position: relative;
@@ -773,6 +825,7 @@ footer {
   .deck-main { padding: 2px 16px 8px; }
   .app { grid-template-columns: 1fr; grid-template-rows: 36vh 1fr; }
   .app.expanded { grid-template-columns: 1fr; grid-template-rows: 1fr 0; }
+  .hood-row { padding: 8px 16px 9px; }
   #map, .app.expanded #map { inset: 4px 12px 0; }
   .expand, .app.expanded .expand { top: 12px; right: 20px; }
   .mapnote { top: 12px; left: 20px; max-width: calc(100% - 140px); }

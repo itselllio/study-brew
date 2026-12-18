@@ -1165,8 +1165,8 @@
       "name": "La Colombe",
       "name_en": "La Colombe",
       "city": "New York",
-      "area": "诺霍",
-      "area_en": "NoHo",
+      "area": "诺霍 · 纽约多家分店",
+      "area_en": "NoHo · Multiple NYC locations",
       "address": "400 Lafayette St, New York, NY 10003",
       "address_en": "400 Lafayette St, New York, NY 10003",
       "lat": 40.727946,
@@ -1174,7 +1174,7 @@
       "note_zh": "费城烘焙商，Draft Latte（氮气拿铁）的首创者。",
       "note_en": "The Philadelphia roaster that first poured a draft latte.",
       "tags": [],
-      "photo": "",
+      "photo": "lacolombe",
       "ig": "lacolombecoffee"
     },
     {
@@ -1208,7 +1208,7 @@
       "note_zh": "多烘焙商轮换（SEY、Datura、September），FiDi 的天花板。香蕉 draft latte 很出名。",
       "note_en": "A rotating bar: SEY, Datura, September. FiDi at its best. The banana draft latte is the famous one.",
       "tags": [],
-      "photo": "",
+      "photo": "suited",
       "ig": "suited_nyc"
     },
     {
@@ -1310,7 +1310,7 @@
       "note_zh": "2008 年开业的布鲁克林老牌，菜单跟着产季走。",
       "note_en": "A Brooklyn shop since 2008. The menu follows the harvest.",
       "tags": [],
-      "photo": "",
+      "photo": "variety",
       "ig": "varietycoffee"
     },
     {

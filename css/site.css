@@ -431,6 +431,19 @@ html[lang="zh"] .hood {
 .route-btn { font-size: 13px; border-bottom: 1px solid currentColor; padding-bottom: 1px; }
 .route-btn:disabled { color: var(--faint); border-bottom-color: transparent; cursor: default; }
 .route-btn:not(:disabled):hover { color: var(--accent); }
+.tray-hint {
+  margin: 0;
+  padding: 0 18px 10px;
+  color: var(--muted);
+  font-family: "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
+  font-style: normal;
+  font-synthesis: none;
+  font-size: 13px;
+  line-height: 1.4;
+}
+html[lang="zh"] .tray-hint {
+  font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+}
 .tray-body { overflow: auto; padding: 0 18px 18px; }
 .tray-empty { margin: 4px 0 8px; color: var(--muted); font-size: 13px; font-family: var(--serif); }
 .tray-list { list-style: none; margin: 0; padding: 0; }
@@ -723,6 +736,109 @@ footer {
 .npin .nt { width: 30px; height: 30px; background: var(--bg); box-shadow: 0 2px 8px rgba(0, 0, 0, .22); }
 .npin.is-route .nt { background: var(--accent); color: var(--bg); box-shadow: 0 2px 8px rgba(0, 0, 0, .22); }
 .npin.is-active .nt { background: var(--navy); color: var(--bg); }
+.npin.is-stop .nt {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--navy);
+  color: var(--bg);
+  box-shadow: none;
+  border: 1.5px solid #FBFAF7;
+  font-family: "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
+  font-style: normal;
+  font-weight: 500;
+  font-size: 14px;
+  font-synthesis: none;
+}
+.npin.is-stop.is-active .nt { background: var(--ink); }
+.npin.is-dim { opacity: .34; }
+.npin.is-dim .nt { background: var(--tile); color: var(--muted); box-shadow: none; }
+.leaflet-tooltip.lbl.is-dim { display: none; }
+
+/* Route itinerary: paper column, no cards. */
+.app.route-mode .list { padding-top: 10px; }
+.route-panel {
+  max-width: 420px;
+  font-family: "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
+  font-style: normal;
+  font-synthesis: none;
+}
+html[lang="zh"] .route-panel {
+  font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+}
+.route-panel .ctitle { margin-top: 8px; }
+.route-sum {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: .01em;
+}
+.route-stops { list-style: none; margin: 18px 0 0; padding: 0; }
+.route-stop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px 10px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.route-stop-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  text-align: left;
+}
+.route-stop .nt {
+  border-radius: 50%;
+  background: var(--navy);
+  color: var(--bg);
+  font-family: "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
+  font-style: normal;
+  font-synthesis: none;
+}
+.route-stop.active .nt { background: var(--ink); }
+.route-copy { min-width: 0; }
+.route-name {
+  display: block;
+  font-size: 22px;
+  line-height: 1.1;
+  letter-spacing: -.02em;
+}
+.route-area {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.route-start {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.route-start.is-on { color: var(--ink); }
+button.route-start:hover { color: var(--accent); }
+.route-drop { color: var(--faint); font-size: 18px; line-height: 1; padding: 4px 2px; }
+.route-drop:hover { color: var(--ink); }
+.route-leg {
+  margin: 0 0 0 40px;
+  padding: 0 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: .01em;
+}
+.route-nav {
+  display: inline-block;
+  margin: 22px 0 8px;
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--ink);
+  padding-bottom: 1px;
+  font-size: 14px;
+  letter-spacing: .02em;
+}
+.route-nav:hover { color: var(--accent); border-bottom-color: var(--accent); }
 .leaflet-tooltip.lbl {
   background: var(--bg);
   border: 0;
@@ -808,6 +924,10 @@ footer {
   .expand, .app.expanded .expand { top: 12px; right: 20px; }
   .mapnote { top: 12px; left: 20px; max-width: calc(100% - 140px); }
   .list { padding: 16px 16px 46vh; }
+  .app.route-mode { grid-template-rows: 42vh 1fr; }
+  .app.route-mode .list { padding: 14px 16px 28px; }
+  .route-name { font-size: 20px; }
+  .route-panel { max-width: none; }
   .gallery { margin-right: -16px; padding-right: 16px; }
   .gallery button { height: 160px; }
   .name { font-size: 28px; }

@@ -29,7 +29,17 @@ const T = {
     nextPhoto: "下一张照片",
     list: "清单",
     emptyList: "还没有留下的店",
-    route: "生成路线 →",
+    route: "规划路线 →",
+    needTwo: "至少收藏 2 家店才能规划路线",
+    exitRoute: "退出路线",
+    setStart: "设为起点",
+    startStop: "起点",
+    walkLeg: (min, km) => `步行约 ${min} 分钟 · ${km} km`,
+    rideLeg: (min, km) => `打车/地铁约 ${min} 分钟 · ${km} km`,
+    routeSummary: (n, km, min) => `${n} 站 · ${km} km · 约 ${min} 分钟`,
+    openGoogle: "在 Google Maps 打开路线 →",
+    openAmap: "在高德地图打开路线 →",
+    dropStop: "移出路线",
     toMap: "整座城市的地图 →",
     undo: "上一张",
     again: "再看一遍",
@@ -48,7 +58,7 @@ const T = {
     collapse: "收起地图",
     noPin: "有几家店的位置还在确认，列表里的地图链接可以直接用",
     noTiles: "预览里加载不了街道底图，放到正式网址上就会显示",
-    routeNote: "线按清单里的顺序连，还不会自己找最短的路。",
+    routeNote: "",
     footer: "study brew · 由 El 整理 · 2026",
     loadErr1: "名单没有载入",
     loadErr2: "刷新一下试试"
@@ -70,6 +80,16 @@ const T = {
     list: "my list",
     emptyList: "Nothing saved in this city yet",
     route: "Plan route →",
+    needTwo: "Save at least 2 cafés to plan a route",
+    exitRoute: "Exit route",
+    setStart: "Set as start",
+    startStop: "Start",
+    walkLeg: (min, km) => `Walk ~${min} min · ${km} km`,
+    rideLeg: (min, km) => `Transit or ride ~${min} min · ${km} km`,
+    routeSummary: (n, km, min) => `${n} stop${n === 1 ? "" : "s"} · ${km} km · ~${min} min`,
+    openGoogle: "Open in Google Maps →",
+    openAmap: "Open in Amap →",
+    dropStop: "Remove from route",
     toMap: "the whole city map →",
     undo: "previous",
     again: "look again",
@@ -88,7 +108,7 @@ const T = {
     collapse: "hide map",
     noPin: "A few pins are still being placed; the map links in the list work already",
     noTiles: "Street tiles can't load in this preview; they appear on the live site",
-    routeNote: "The line follows the order you saved them. It isn't optimized yet.",
+    routeNote: "",
     footer: "study brew · curated by El · 2026",
     loadErr1: "the list didn't load",
     loadErr2: "refresh and try again"
@@ -103,6 +123,8 @@ const state = {
   active: null,
   routeMode: false,
   routeIds: [],
+  routeStartId: null,
+  needTwo: false,
   expanded: false,
   userScrolled: false,
   pc: null,
@@ -333,7 +355,7 @@ function renderHoods() {
   if (!el || !DATA) return;
   const onView = state.view === "deck" || state.view === "city";
   const groups = hoodGroups(state.city);
-  const show = onView && groups.length > 0 && cafesIn(state.city).length > 0;
+  const show = onView && !state.routeMode && groups.length > 0 && cafesIn(state.city).length > 0;
   const active = state.hood[state.city] || "";
   const sig = (show ? "1" : "0") + "|" + state.view + "|" + state.city + "|" + active + "|" + state.lang + "|" + groups.map(g => g.id).join(",");
   if (sig !== hoodSig) {
@@ -765,6 +787,7 @@ function finishIntro() {
 function selectCity(id) {
   if (!DATA) return;
   state.city = id;
+  state.needTwo = false;
   renderNav();
   if (state.view === "deck") {
     resetWheel();
@@ -774,7 +797,12 @@ function selectCity(id) {
     renderDeck();
     renderTray();
   }
-  else if (state.view === "city") enterCity(id);
+  else if (state.view === "city") {
+    state.routeMode = false;
+    state.routeIds = [];
+    state.routeStartId = null;
+    enterCity(id);
+  }
 }
 function cycleCity(dir) {
   const ids = DATA.cities.map(c => c.id);
@@ -986,6 +1014,7 @@ function toggleSavedCafe(cafe) {
   else remember(cafe.city, cafe.id);
   syncSaveButton(cafe);
   renderTray();
+  syncRouteAfterListChange();
 }
 function syncSaveButton(cafe) {
   if (!cafe) return;
@@ -1040,23 +1069,85 @@ function actionHtml(i, n) {
     ${cafe ? saveButtonHtml(cafe) : "<span></span>"}
     <button type="button" class="step" data-act="next" aria-label="${esc(t.nextCafe)}" aria-keyshortcuts="ArrowDown j"${i >= n - 1 ? " disabled" : ""}>↓</button>`;
 }
+function pinnedSaved(cityId) {
+  return savedCafes(cityId).filter(c => c.lat != null && c.lng != null);
+}
+function plannedRoute(cityId) {
+  const saved = savedCafes(cityId);
+  const startId = state.routeStartId;
+  return (typeof planRoute === "function" ? planRoute(saved, { startId }) : saved).filter(Boolean);
+}
+function routeStops() {
+  const byId = new Map(cafesIn(state.city).map(c => [c.id, c]));
+  return state.routeIds.map(id => byId.get(id)).filter(c => c && c.lat != null && c.lng != null);
+}
 function planAndEnter() {
   const saved = savedCafes(state.city);
-  if (!saved.length) return;
+  const pinned = pinnedSaved(state.city);
+  if (pinned.length < 2) {
+    state.needTwo = true;
+    renderTray();
+    $("tray").classList.add("is-open");
+    return;
+  }
+  state.needTwo = false;
   state.hood[state.city] = "";
-  const planned = (typeof planRoute === "function" ? planRoute(saved) : saved).filter(Boolean);
-  enterCity(state.city, { route: true, planned });
+  state.routeStartId = null;
+  enterCity(state.city, { route: true, planned: plannedRoute(state.city) });
+}
+function applyPlannedRoute() {
+  const planned = plannedRoute(state.city);
+  state.routeIds = planned.map(c => c.id);
+  if (state.routeStartId && !state.routeIds.includes(state.routeStartId)) state.routeStartId = null;
+}
+function syncRouteAfterListChange() {
+  if (!state.routeMode || state.view !== "city") return;
+  if (pinnedSaved(state.city).length < 2) {
+    exitRouteMode();
+    return;
+  }
+  applyPlannedRoute();
+  renderCity(true, true);
+}
+function exitRouteMode() {
+  if (!state.routeMode) return;
+  state.routeMode = false;
+  state.routeIds = [];
+  state.routeStartId = null;
+  state.active = null;
+  appEl.classList.remove("route-mode");
+  if (state.view === "city") renderCity(true, true);
+}
+function setRouteStart(id) {
+  if (!state.routeMode || !id) return;
+  state.routeStartId = id;
+  applyPlannedRoute();
+  renderCity(true, true);
+}
+function dropRouteStop(id) {
+  if (!id) return;
+  forget(state.city, id);
+  renderTray();
+  syncRouteAfterListChange();
+}
+function focusRouteStop(id, fly) {
+  if (!id) return;
+  setActive(id, !!fly);
+  const row = listEl.querySelector(`.route-stop[data-id="${CSS.escape(id)}"]`);
+  if (row) row.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "nearest" });
 }
 
 /* ---------- tray ---------- */
 function renderTray() {
   const t = T[state.lang];
   const items = savedCafes(state.city);
+  if (pinnedSaved(state.city).length >= 2) state.needTwo = false;
   $("tray").innerHTML = `
     <div class="tray-bar">
       <button type="button" class="tray-toggle" data-tray="toggle"><span>${esc(t.list)}</span><span class="tray-count">${items.length}</span></button>
-      <button type="button" class="route-btn" data-tray="route"${items.length ? "" : " disabled"}>${esc(t.route)}</button>
+      <button type="button" class="route-btn" data-tray="route">${esc(t.route)}</button>
     </div>
+    ${state.needTwo ? `<p class="tray-hint">${esc(t.needTwo)}</p>` : ""}
     <div class="tray-body">
       ${items.length ? `<ul class="tray-list">${items.map(c => `<li>
         <button type="button" data-tray="open" data-id="${esc(c.id)}"><span class="tray-name">${esc(cafeName(c))}</span><span class="tray-area">${esc(cafeArea(c))}</span></button>
@@ -1204,14 +1295,46 @@ function ensureMap() {
     if (!tilesFailed) { tilesFailed = true; updateNote(); }
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
-  map.on("zoomend", updateLabels);
+  map.on("zoomend", () => { updateLabels(); spreadRouteMarkers(); });
 }
-function pinIcon(n, active, routed) {
+function pinIcon(n, active, routed, dim) {
+  const stop = state.routeMode && routed;
+  const size = stop ? 26 : 30;
   return L.divIcon({
-    className: "npin" + (active ? " is-active" : "") + (routed ? " is-route" : ""),
+    className: "npin" + (active ? " is-active" : "") + (routed ? " is-route" : "") + (dim ? " is-dim" : "") + (stop ? " is-stop" : ""),
     html: `<span class="nt">${n}</span>`,
-    iconSize: [30, 30],
-    iconAnchor: [15, 15]
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2]
+  });
+}
+function spreadRouteMarkers() {
+  if (!map || !state.routeMode) return;
+  const stops = routeStops();
+  if (stops.length < 2) return;
+  const pts = stops.map(c => map.latLngToLayerPoint([c.lat, c.lng]));
+  const shift = stops.map(() => [0, 0]);
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 1; j < pts.length; j++) {
+      const dx = (pts[j].x + shift[j][0]) - (pts[i].x + shift[i][0]);
+      const dy = (pts[j].y + shift[j][1]) - (pts[i].y + shift[i][1]);
+      const d = Math.hypot(dx, dy);
+      if (d >= 28) continue;
+      const ux = d < 1 ? 0 : dx / d;
+      const uy = d < 1 ? -1 : dy / d;
+      const push = (28 - d) / 2;
+      shift[i][0] -= ux * push;
+      shift[i][1] -= uy * push;
+      shift[j][0] += ux * push;
+      shift[j][1] += uy * push;
+    }
+  }
+  stops.forEach((c, i) => {
+    const mk = markers[c.id];
+    if (!mk) return;
+    const el = mk.m.getElement();
+    if (!el) return;
+    el.style.marginLeft = shift[i][0] + "px";
+    el.style.marginTop = shift[i][1] + "px";
   });
 }
 function updateLabels() {
@@ -1236,14 +1359,16 @@ function framePins(animate) {
   if (!map) return;
   const cfg = cityById(state.city);
   const size = map.getSize();
-  const pinned = visibleCafes(state.city).filter(c => c.lat != null && c.lng != null);
+  const pinned = state.routeMode
+    ? routeStops()
+    : visibleCafes(state.city).filter(c => c.lat != null && c.lng != null);
   if (size.x < 20 || size.y < 20 || !pinned.length) {
     if (cfg && size.x >= 20 && size.y >= 20) map.setView(cfg.center, cfg.zoom, { animate: false });
     return;
   }
   const bounds = L.latLngBounds(pinned.map(c => [c.lat, c.lng]));
-  const pad = size.x < 700 ? 36 : 56;
-  const opts = { padding: [pad, pad], maxZoom: 15 };
+  const pad = state.routeMode ? (size.x < 700 ? 48 : 72) : (size.x < 700 ? 36 : 56);
+  const opts = { padding: [pad, pad], maxZoom: state.routeMode ? 16 : 15 };
   if (animate && !reduceMotion()) map.flyToBounds(bounds, Object.assign({ duration: 0.7 }, opts));
   else map.fitBounds(bounds, Object.assign({ animate: false }, opts));
 }
@@ -1255,32 +1380,101 @@ function renderMarkers(resetView, animate) {
   const line = lineCafes(cafes);
   if (line.length > 1) {
     const pts = line.map(c => [c.lat, c.lng]);
-    L.polyline(pts, { color: "#FFFFFF", weight: 9, opacity: .9, lineJoin: "round", lineCap: "round", interactive: false }).addTo(layer);
-    L.polyline(pts, { color: "#24345A", weight: 5, opacity: .92, lineJoin: "round", lineCap: "round", interactive: false }).addTo(layer);
+    if (state.routeMode) {
+      L.polyline(pts, { color: "#FBFAF7", weight: 6, opacity: .78, lineJoin: "round", lineCap: "round", interactive: false }).addTo(layer);
+      L.polyline(pts, { color: "#24345A", weight: 2.4, opacity: .9, dashArray: "5 7", lineJoin: "round", lineCap: "round", interactive: false }).addTo(layer);
+    } else {
+      L.polyline(pts, { color: "#FFFFFF", weight: 9, opacity: .9, lineJoin: "round", lineCap: "round", interactive: false }).addTo(layer);
+      L.polyline(pts, { color: "#24345A", weight: 5, opacity: .92, lineJoin: "round", lineCap: "round", interactive: false }).addTo(layer);
+    }
   }
   const routed = new Set(state.routeMode ? state.routeIds : []);
+  const stopNo = {};
+  if (state.routeMode) routeStops().forEach((c, i) => { stopNo[c.id] = i + 1; });
   cafes.forEach((c, i) => {
     if (c.lat == null || c.lng == null) return;
-    const n = i + 1;
     const onRoute = routed.has(c.id);
+    const dim = state.routeMode && !onRoute;
+    const n = state.routeMode ? (stopNo[c.id] || "") : (i + 1);
     const tags = tagText(c);
-    const m = L.marker([c.lat, c.lng], { icon: pinIcon(n, false, onRoute) });
+    const m = L.marker([c.lat, c.lng], {
+      icon: pinIcon(n, false, onRoute, dim),
+      zIndexOffset: onRoute ? 400 : 0,
+      opacity: dim ? 0.38 : 1,
+      keyboard: !dim
+    });
     m.bindTooltip(`<b>${esc(cafeName(c))}</b>${tags.length ? `<small>${esc(tags.join(" / "))}</small>` : ""}`, {
-      permanent: true, direction: "right", offset: [18, 0], className: "lbl", interactive: false
+      permanent: true, direction: "right", offset: [18, 0], className: "lbl" + (dim ? " is-dim" : ""), interactive: false
     });
     m.on("click", () => {
+      if (state.routeMode) {
+        if (!onRoute) return;
+        state.userScrolled = true;
+        focusRouteStop(c.id, false);
+        return;
+      }
       state.userScrolled = true;
       setActive(c.id, false);
       scrollToCard(c.id);
       openPostcard(cafes.map(x => x.id), c.id);
     });
     m.addTo(layer);
-    markers[c.id] = { m, n, routed: onRoute };
+    markers[c.id] = { m, n, routed: onRoute, dim };
   });
+  spreadRouteMarkers();
   updateNote();
   updateLabels();
 }
+function renderItinerary() {
+  renderHoods();
+  const t = T[state.lang];
+  const city = cityById(state.city);
+  const stops = routeStops();
+  const totals = typeof routeTotals === "function" ? routeTotals(stops) : { stops: stops.length, km: 0, minutes: 0, legs: [] };
+  const km = typeof formatKm === "function" ? formatKm(totals.km) : totals.km.toFixed(1);
+  const cityMaps = city && city.maps === "amap";
+  const href = cityMaps
+    ? (typeof amapRouteUrl === "function" ? amapRouteUrl(stops, cafeName) : "")
+    : (typeof googleRouteUrl === "function" ? googleRouteUrl(stops) : "");
+  const navLabel = cityMaps ? t.openAmap : t.openGoogle;
+  const rows = stops.map((c, i) => {
+    const n = i + 1;
+    const isStart = i === 0;
+    const startBtn = isStart
+      ? `<span class="route-start is-on">${esc(t.startStop)}</span>`
+      : `<button type="button" class="route-start" data-route="start" data-id="${esc(c.id)}">${esc(t.setStart)}</button>`;
+    const leg = i < stops.length - 1 && totals.legs[i]
+      ? `<li class="route-leg">${esc((totals.legs[i].walk ? t.walkLeg : t.rideLeg)(totals.legs[i].minutes, formatKm(totals.legs[i].km)))}</li>`
+      : "";
+    return `<li class="route-stop${state.active === c.id ? " active" : ""}" data-id="${esc(c.id)}">
+      <button type="button" class="route-stop-main" data-route="focus" data-id="${esc(c.id)}">
+        <span class="nt">${n}</span>
+        <span class="route-copy">
+          <span class="route-name">${esc(cafeName(c))}</span>
+          ${cafeArea(c) ? `<span class="route-area">${esc(cafeArea(c))}</span>` : ""}
+        </span>
+      </button>
+      ${startBtn}
+      <button type="button" class="route-drop" data-route="drop" data-id="${esc(c.id)}" aria-label="${esc(t.dropStop)}">×</button>
+    </li>${leg}`;
+  }).join("");
+  listEl.innerHTML = `
+    <div class="route-panel">
+      <button class="back" id="exitRoute" type="button">${esc(t.exitRoute)}</button>
+      <h1 class="ctitle">${esc(cityName(city))}</h1>
+      <p class="route-sum">${esc(t.routeSummary(totals.stops, km, totals.minutes))}</p>
+      <ol class="route-stops">${rows}</ol>
+      ${href ? `<a class="route-nav" href="${esc(href)}" target="_blank" rel="noopener">${esc(navLabel)}</a>` : ""}
+    </div>`;
+  $("exitRoute").addEventListener("click", () => exitRouteMode());
+  $("expandBtn").textContent = state.expanded ? t.collapse : t.expand;
+}
+
 function renderList() {
+  if (state.routeMode) {
+    renderItinerary();
+    return;
+  }
   renderHoods();
   const t = T[state.lang];
   const k = state.city;
@@ -1336,24 +1530,28 @@ function scrollToCard(id) {
 function setActive(id, fly) {
   const prev = markers[state.active];
   if (prev && state.active !== id) {
-    prev.m.setIcon(pinIcon(prev.n, false, prev.routed));
+    prev.m.setIcon(pinIcon(prev.n, false, prev.routed, prev.dim));
     prev.m.setZIndexOffset(0);
     const el = prev.m.getTooltip() && prev.m.getTooltip().getElement();
     if (el) el.classList.remove("is-active");
   }
   state.active = id;
-  listEl.querySelectorAll(".card").forEach(c => c.classList.toggle("active", c.dataset.id === id));
+  listEl.querySelectorAll(".card, .route-stop").forEach(c => c.classList.toggle("active", c.dataset.id === id));
   const mk = markers[id];
   if (!mk) return;
-  mk.m.setIcon(pinIcon(mk.n, true, mk.routed));
+  mk.m.setIcon(pinIcon(mk.n, true, mk.routed, mk.dim));
   mk.m.setZIndexOffset(1000);
   const el = mk.m.getTooltip() && mk.m.getTooltip().getElement();
   if (el) el.classList.add("is-active");
-  if (fly && map) map.flyTo(mk.m.getLatLng(), Math.max(map.getZoom(), 16), { duration: 0.9 });
+  if (fly && map) {
+    const zoom = state.routeMode ? Math.max(map.getZoom(), 15) : Math.max(map.getZoom(), 16);
+    map.flyTo(mk.m.getLatLng(), zoom, { duration: state.routeMode ? 0.55 : 0.9 });
+  }
 }
 let io;
 function observeCards() {
   if (io) io.disconnect();
+  if (state.routeMode) return;
   io = new IntersectionObserver(entries => {
     if (!state.userScrolled) return;
     const hit = entries.find(e => e.isIntersecting);
@@ -1394,13 +1592,15 @@ function enterCity(id, opts) {
   $("deck").hidden = true;
   appEl.hidden = false;
   appEl.classList.toggle("expanded", state.expanded);
+  appEl.classList.toggle("route-mode", state.routeMode);
   renderNav();
   requestAnimationFrame(() => {
     renderCity(true);
     setTimeout(() => {
       if (!map || state.view !== "city") return;
       map.invalidateSize();
-      framePins(!!activeHood(state.city));
+      framePins(state.routeMode || !!activeHood(state.city));
+      spreadRouteMarkers();
     }, 80);
   });
 }
@@ -1408,6 +1608,9 @@ function showDeck(id) {
   if (id) state.city = id;
   state.view = "deck";
   state.routeMode = false;
+  state.routeIds = [];
+  state.routeStartId = null;
+  appEl.classList.remove("route-mode");
   if (state.pc) closePostcard();
   closeLB();
   $("intro").hidden = true;
@@ -1426,6 +1629,10 @@ function showGlobe() {
   closeLB();
   stopGlobeMotion();
   state.view = "intro";
+  state.routeMode = false;
+  state.routeIds = [];
+  state.routeStartId = null;
+  appEl.classList.remove("route-mode");
   appEl.hidden = true;
   const deck = $("deck");
   deck.hidden = true;
@@ -1627,6 +1834,7 @@ function bind() {
         if (lock) deckDirty = true;
         else renderDeck();
       }
+      syncRouteAfterListChange();
     } else if (kind === "open") {
       openPostcard(cafesIn(state.city).map(c => c.id), b.dataset.id);
     }
@@ -1658,6 +1866,14 @@ function bind() {
       if (multi) stepPhoto(dir);
       else stepPostcard(dir);
     }
+  });
+  listEl.addEventListener("click", e => {
+    const b = e.target.closest("[data-route]");
+    if (!b || !state.routeMode) return;
+    const id = b.dataset.id;
+    if (b.dataset.route === "focus") focusRouteStop(id, true);
+    else if (b.dataset.route === "start") setRouteStart(id);
+    else if (b.dataset.route === "drop") dropRouteStop(id);
   });
   $("expandBtn").addEventListener("click", () => {
     state.expanded = !state.expanded;
@@ -1692,6 +1908,7 @@ function bind() {
       if (lbOpen) { closeLB(); return; }
       if (state.pc) { closePostcard(); return; }
       if (state.view === "intro" && (lensOn || state.picked)) dismissLens();
+      if (state.view === "city" && state.routeMode) { exitRouteMode(); return; }
       return;
     }
     if (lbOpen) {

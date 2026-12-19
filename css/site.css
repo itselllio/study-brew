@@ -119,13 +119,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 .gpin svg { width: 18px; height: 26px; display: block; flex: 0 0 auto; filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
 .gpin .gl {
-  display: flex; align-items: center; gap: 7px; margin-bottom: 16px;
-  background: rgba(251,250,247,.94); padding: 3px 10px 3px 3px; border-radius: 2px;
+  display: flex; align-items: center; margin-bottom: 16px;
+  background: rgba(251,250,247,.94); padding: 4px 10px; border-radius: 2px;
   box-shadow: 0 2px 8px rgba(0,0,0,.12);
 }
 .gpin.hidden { opacity: 0; pointer-events: none; }
 .gpin.left { flex-direction: row-reverse; transform: translate(calc(-100% + 9px), -100%); }
-.gpin.left .gl { flex-direction: row-reverse; padding: 3px 3px 3px 10px; }
+.gpin.left .gl { flex-direction: row-reverse; }
 .gname { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; }
 
 .lens {
@@ -160,7 +160,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 .lname {
   font-weight: 400; text-transform: uppercase; letter-spacing: -.01em;
-  font-size: calc(var(--lr) * .2); line-height: .95; margin: 10px 0 8px;
+  font-size: calc(var(--lr) * .2); line-height: .95; margin: 0 0 8px;
 }
 .lname.long {
   font-size: calc(var(--lr) * .145);
@@ -179,12 +179,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .enter { margin-top: 14px; border-bottom: 1px solid var(--ink); padding-bottom: 2px; font-size: 12px; letter-spacing: .04em; }
 .enter:hover { color: var(--accent); border-bottom-color: var(--accent); }
 
-.legend { position: absolute; left: 28px; bottom: 24px; z-index: 6; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: calc(100% - 400px); }
-.legend button { display: flex; align-items: center; gap: 7px; color: var(--faint); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; background: rgba(251,250,247,.9); border-radius: 2px; padding: 2px 8px 2px 2px; }
-.legend button .nt { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--faint); }
-.legend button.on, .legend button:hover { color: var(--ink); }
-.legend button.on .nt { background: var(--tile); box-shadow: none; color: var(--ink); }
-.legend .dash { width: 24px; border-top: 2px dotted var(--red); opacity: .8; }
 .hint { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); color: var(--faint); z-index: 6; white-space: nowrap; font-size: 12px; letter-spacing: .04em; }
 .tagline {
   position: absolute; right: 28px; bottom: 22px; z-index: 6; text-align: right;
@@ -259,30 +253,23 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: baseline;
-  gap: .32em;
   padding: 4px 10px 5px;
   border-radius: 999px;
   color: var(--muted);
   white-space: nowrap;
-  font-size: 14px;
-  line-height: 1.25;
-  letter-spacing: 0;
-}
-.hood .zh {
-  font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
-  font-style: normal;
-  font-weight: 500;
-  font-synthesis: none;
-}
-.hood .en, .hood .slash {
   font-family: "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
   font-style: normal;
   font-weight: 400;
   font-synthesis: none;
+  font-size: 14px;
+  line-height: 1.25;
+  letter-spacing: 0;
 }
-.hood .slash { color: var(--faint); }
+html[lang="zh"] .hood {
+  font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+  font-weight: 500;
+}
 .hood.on { background: var(--paper); color: var(--ink); }
-.hood.on .slash { color: var(--muted); }
 .hood:hover { color: var(--ink); }
 
 .stack {
@@ -812,15 +799,6 @@ footer {
 @media (max-width: 760px) {
   .nav { grid-template-columns: 1fr auto; row-gap: 14px; padding: 16px 16px 10px; }
   .cities { grid-column: 1 / -1; grid-row: 2; gap: 10px 12px; }
-  .legend {
-    left: 8px; right: 8px; width: auto; max-width: none; transform: none;
-    bottom: 14px; gap: 4px; flex-wrap: nowrap; justify-content: center;
-  }
-  .legend .dash { width: 6px; flex: 0 0 6px; }
-  .legend button { min-width: 0; letter-spacing: 0; }
-  .legend button.on { font-size: 10px; gap: 4px; }
-  .legend button:not(.on) { font-size: 0; gap: 0; padding: 0; background: transparent; }
-  .legend .nt { width: 22px; height: 22px; font-size: 12px; border-radius: 6px; }
   .hint, .tagline { display: none; }
   .deck-main { padding: 2px 16px 8px; }
   .app { grid-template-columns: 1fr; grid-template-rows: 36vh 1fr; }

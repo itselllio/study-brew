@@ -152,6 +152,10 @@ let introTimer = 0;
 let anim = 0;
 let rot = [0, 0, 0];
 let G = { W: 0, H: 0, R: 1, cx: 0, cy: 0, dpr: 1 };
+let globeDrag = null;
+let hoverPanX = null;
+let inertiaVel = null;
+let globeSpinning = false;
 
 const homeEl = $("intro");
 const cv = $("globe");
@@ -299,8 +303,11 @@ function galleryPhotos(id) { return collectPhotos(id, visibleCafes(id)); }
 let hoodReveal = false;
 let hoodSig = "";
 const hoodScroll = {};
+function hoodLabel(zh, en) {
+  return state.lang === "zh" ? zh : en;
+}
 function hoodButton(id, zh, en, on) {
-  return `<button type="button" class="hood${on ? " on" : ""}" data-hood="${esc(id)}" aria-pressed="${on ? "true" : "false"}"><span class="zh">${esc(zh)}</span><span class="slash">/</span><span class="en">${esc(en)}</span></button>`;
+  return `<button type="button" class="hood${on ? " on" : ""}" data-hood="${esc(id)}" aria-pressed="${on ? "true" : "false"}">${esc(hoodLabel(zh, en))}</button>`;
 }
 function revealActiveHood(row) {
   if (!row || !row.getClientRects().length) return;
@@ -328,7 +335,7 @@ function renderHoods() {
   const groups = hoodGroups(state.city);
   const show = onView && groups.length > 0 && cafesIn(state.city).length > 0;
   const active = state.hood[state.city] || "";
-  const sig = (show ? "1" : "0") + "|" + state.view + "|" + state.city + "|" + active + "|" + groups.map(g => g.id).join(",");
+  const sig = (show ? "1" : "0") + "|" + state.view + "|" + state.city + "|" + active + "|" + state.lang + "|" + groups.map(g => g.id).join(",");
   if (sig !== hoodSig) {
     hoodSig = sig;
     if (!show) {
@@ -392,7 +399,7 @@ function setLang(lang) {
   try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* private mode */ }
   renderIntroCopy();
   if (DATA) renderNav();
-  renderLegend();
+  renderHoods();
   if (state.view === "intro" && lensOn) showLens();
   if (state.view === "deck") {
     renderTray();
@@ -505,7 +512,7 @@ function buildPins() {
     const nearEarlier = DATA.cities.slice(0, i).some(other => d3.geoDistance(other.geo, c.geo) < 0.08);
     const faceLeft = (c.geo[0] < 0) !== nearEarlier;
     b.className = "gpin" + (faceLeft ? " left" : "");
-    b.innerHTML = `${PIN_SVG}<span class="gl"><span class="nt">${i + 1}</span><span class="gname">${esc(globeName(c))}</span></span>`;
+    b.innerHTML = `${PIN_SVG}<span class="gl"><span class="gname">${esc(globeName(c))}</span></span>`;
     b.addEventListener("click", e => { e.stopPropagation(); selectGlobe(c.id); });
     host.appendChild(b);
     pinEls[c.id] = b;
@@ -555,14 +562,21 @@ function targetRot(id) {
   return [-lon, -(lat - (G.tilt || 0)), 0];
 }
 const wrapA = a => ((a + 540) % 360 + 360) % 360 - 180;
-function rotateTo(r1, ms, done) {
+function stopGlobeMotion() {
   cancelAnimationFrame(anim);
+  anim = 0;
+  inertiaVel = null;
+  globeSpinning = false;
+}
+function rotateTo(r1, ms, done) {
+  stopGlobeMotion();
   if (!ms) {
     rot = r1.slice();
     draw();
     if (done) done();
     return;
   }
+  globeSpinning = true;
   const r0 = rot.slice();
   const dl = wrapA(r1[0] - r0[0]);
   const t0 = performance.now();
@@ -572,9 +586,71 @@ function rotateTo(r1, ms, done) {
     rot = [r0[0] + dl * e, r0[1] + (r1[1] - r0[1]) * e, 0];
     draw();
     if (t < 1) anim = requestAnimationFrame(step);
-    else { rot[0] = wrapA(rot[0]); if (done) done(); }
+    else {
+      rot[0] = wrapA(rot[0]);
+      globeSpinning = false;
+      if (done) done();
+    }
   };
   anim = requestAnimationFrame(step);
+}
+function clampGlobeLat(v) {
+  return Math.max(-80, Math.min(80, v));
+}
+function runGlobeInertia() {
+  if (!inertiaVel || state.view !== "intro" || globeDrag) {
+    inertiaVel = null;
+    globeSpinning = false;
+    return;
+  }
+  inertiaVel.x *= 0.935;
+  inertiaVel.y *= 0.935;
+  if (Math.abs(inertiaVel.x) < 0.02 && Math.abs(inertiaVel.y) < 0.02) {
+    inertiaVel = null;
+    globeSpinning = false;
+    rot[0] = wrapA(rot[0]);
+    draw();
+    return;
+  }
+  rot = [rot[0] + inertiaVel.x, clampGlobeLat(rot[1] + inertiaVel.y), 0];
+  draw();
+  anim = requestAnimationFrame(runGlobeInertia);
+}
+function pinNearPointer(clientX, clientY) {
+  const box = homeEl.getBoundingClientRect();
+  const x = clientX - box.left;
+  const y = clientY - box.top;
+  return Object.keys(pinEls).some(id => {
+    const el = pinEls[id];
+    if (!el || el.classList.contains("hidden")) return false;
+    const px = parseFloat(el.style.left) || 0;
+    const py = parseFloat(el.style.top) || 0;
+    const cx = el.classList.contains("left") ? px - 36 : px + 36;
+    const cy = py - 16;
+    return Math.hypot(x - px, y - py) < 42 || Math.hypot(x - cx, y - cy) < 58;
+  });
+}
+function pointerOnGlobe(clientX, clientY) {
+  if (!G.R) return false;
+  const box = homeEl.getBoundingClientRect();
+  const x = clientX - box.left;
+  const y = clientY - box.top;
+  return Math.hypot(x - G.cx, y - G.cy) <= G.R + 10;
+}
+function lookAtCity(id) {
+  if (!DATA || state.view !== "intro" || !cityById(id) || globeDrag) return;
+  const dest = targetRot(id);
+  const facing = Math.abs(wrapA(dest[0] - rot[0])) < 1.4 && Math.abs(dest[1] - rot[1]) < 1.4;
+  if (facing) return;
+  if (lensOn || state.picked) {
+    hideLens();
+    state.picked = null;
+    renderNav();
+  }
+  introGen += 1;
+  clearTimeout(introTimer);
+  hoverPanX = null;
+  rotateTo(dest, reduceMotion() ? 0 : 820);
 }
 function hideLens() {
   const el = $("lens");
@@ -587,12 +663,11 @@ function dismissLens() {
   if (state.view !== "intro") return;
   if (!lensOn && !state.picked) return;
   introGen += 1;
-  cancelAnimationFrame(anim);
+  stopGlobeMotion();
   clearTimeout(introTimer);
   hideLens();
   state.picked = null;
   renderNav();
-  renderLegend();
 }
 function showLens() {
   if (!DATA || state.view !== "intro") return;
@@ -622,7 +697,6 @@ function showLens() {
     <div class="disc"></div>
     <div class="ring">${thumbs}</div>
     <div class="lcenter">
-      <span class="nt">${DATA.cities.findIndex(c => c.id === city.id) + 1}</span>
       <h1 class="lname${gname.length > 12 ? " long" : ""}">${esc(gname)}</h1>
       <div class="lsub">${esc(city.sub_en || "")}</div>
       <button class="enter" id="enterBtn" type="button">${t.enter(cafesIn(city.id).length)}</button>
@@ -631,13 +705,6 @@ function showLens() {
   lensOn = true;
   placePins();
   requestAnimationFrame(() => requestAnimationFrame(() => lens.classList.add("on")));
-}
-function renderLegend() {
-  const el = $("legend");
-  if (!el || !DATA) return;
-  el.innerHTML = DATA.cities.map((c, i) =>
-    `${i ? '<span class="dash"></span>' : ""}<button type="button" class="${c.id === state.picked ? "on" : ""}" data-leg="${esc(c.id)}"><span class="nt">${i + 1}</span>${esc(globeName(c))}</button>`
-  ).join("");
 }
 function selectGlobe(id, ms) {
   if (!DATA || state.view !== "intro") return;
@@ -650,12 +717,10 @@ function selectGlobe(id, ms) {
   busyUntil = performance.now() + 800;
   hideLens();
   renderNav();
-  renderLegend();
   const reveal = () => {
     if (gen !== introGen || state.view !== "intro" || state.picked !== id) return;
     showLens();
     renderNav();
-    renderLegend();
   };
   const go = () => rotateTo(targetRot(id), ms == null ? 1000 : ms, reveal);
   clearTimeout(introTimer);
@@ -671,7 +736,6 @@ function startIntro() {
   state.picked = null;
   hideLens();
   renderNav();
-  renderLegend();
   const reduce = reduceMotion();
   const dest = targetRot(state.city);
   rot = reduce ? dest.slice() : [dest[0] + 70, -8, 0];
@@ -682,7 +746,7 @@ function finishIntro() {
   if (!DATA || state.view !== "intro") return;
   state.view = "deck";
   introGen += 1;
-  cancelAnimationFrame(anim);
+  stopGlobeMotion();
   clearTimeout(introTimer);
   const intro = $("intro");
   const deck = $("deck");
@@ -1360,7 +1424,7 @@ function showDeck(id) {
 function showGlobe() {
   if (state.pc) closePostcard();
   closeLB();
-  cancelAnimationFrame(anim);
+  stopGlobeMotion();
   state.view = "intro";
   appEl.hidden = true;
   const deck = $("deck");
@@ -1377,7 +1441,6 @@ function showGlobe() {
   sizes();
   rot = targetRot(state.city);
   draw();
-  renderLegend();
 }
 function bind() {
   $("homeBtn").addEventListener("click", () => {
@@ -1391,6 +1454,13 @@ function bind() {
     if (!b) return;
     if (state.view === "intro") selectGlobe(b.dataset.city);
     else selectCity(b.dataset.city);
+  });
+  $("cities").addEventListener("pointerover", e => {
+    if (state.view !== "intro") return;
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    const b = e.target.closest("[data-city]");
+    if (!b) return;
+    lookAtCity(b.dataset.city);
   });
   $("actions").addEventListener("click", e => {
     const b = e.target.closest("[data-act]");
@@ -1657,10 +1727,6 @@ function bind() {
       toggleSavedCafe(currentCafe());
     }
   });
-  $("legend").addEventListener("click", e => {
-    const b = e.target.closest("[data-leg]");
-    if (b && state.view === "intro") selectGlobe(b.dataset.leg);
-  });
   let wheelAcc = 0;
   homeEl.addEventListener("wheel", e => {
     if (state.view !== "intro") return;
@@ -1679,34 +1745,77 @@ function bind() {
     } else if (state.view === "city" && map) map.invalidateSize();
     revealActiveHood(document.querySelector("#hoods .hood-row"));
   });
-  let globeDrag = null;
   cv.addEventListener("pointerdown", e => {
     if (state.view !== "intro" || e.button > 0) return;
-    cancelAnimationFrame(anim);
+    stopGlobeMotion();
     introGen += 1;
-    globeDrag = { x: e.clientX, y: e.clientY, r: rot.slice(), moved: false, pid: e.pointerId };
+    hoverPanX = null;
+    globeDrag = {
+      x: e.clientX, y: e.clientY, r: rot.slice(), moved: false, pid: e.pointerId,
+      lastX: e.clientX, lastY: e.clientY, lastT: performance.now(), vx: 0, vy: 0
+    };
     cv.setPointerCapture(e.pointerId);
   });
-  cv.addEventListener("pointermove", e => {
-    if (!globeDrag || e.pointerId !== globeDrag.pid) return;
-    const dx = e.clientX - globeDrag.x;
-    const dy = e.clientY - globeDrag.y;
-    if (!globeDrag.moved && Math.hypot(dx, dy) > 4) {
-      globeDrag.moved = true;
-      dismissLens();
-      cv.classList.add("dragging");
+  const onGlobePointerMove = e => {
+    if (globeDrag && e.pointerId === globeDrag.pid) {
+      const dx = e.clientX - globeDrag.x;
+      const dy = e.clientY - globeDrag.y;
+      if (!globeDrag.moved && Math.hypot(dx, dy) > 4) {
+        globeDrag.moved = true;
+        dismissLens();
+        cv.classList.add("dragging");
+      }
+      if (!globeDrag.moved || !G.R) return;
+      const now = performance.now();
+      const dt = Math.max(8, now - globeDrag.lastT);
+      const k = 57.3 / G.R;
+      globeDrag.vx = (e.clientX - globeDrag.lastX) * k * (16 / dt);
+      globeDrag.vy = -(e.clientY - globeDrag.lastY) * k * (16 / dt);
+      globeDrag.lastX = e.clientX;
+      globeDrag.lastY = e.clientY;
+      globeDrag.lastT = now;
+      rot = [globeDrag.r[0] + dx * k, clampGlobeLat(globeDrag.r[1] - dy * k), 0];
+      draw();
+      return;
     }
-    if (!globeDrag.moved || !G.R) return;
+    if (state.view !== "intro" || globeDrag || lensOn || globeSpinning) return;
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    if (reduceMotion()) return;
+    if (e.target.closest && e.target.closest(".gpin, .lens, .hint, .tagline, button, a")) {
+      hoverPanX = null;
+      return;
+    }
+    if (!pointerOnGlobe(e.clientX, e.clientY) || pinNearPointer(e.clientX, e.clientY)) {
+      hoverPanX = e.clientX;
+      return;
+    }
+    if (hoverPanX == null) {
+      hoverPanX = e.clientX;
+      return;
+    }
+    const dx = e.clientX - hoverPanX;
+    hoverPanX = e.clientX;
+    if (!dx || !G.R) return;
     const k = 57.3 / G.R;
-    rot = [globeDrag.r[0] + dx * k, Math.max(-80, Math.min(80, globeDrag.r[1] - dy * k)), 0];
+    rot = [rot[0] + dx * k * 0.46, rot[1], 0];
     draw();
-  });
+  };
+  homeEl.addEventListener("pointermove", onGlobePointerMove);
+  homeEl.addEventListener("pointerleave", () => { hoverPanX = null; });
   const endGlobe = e => {
     if (!globeDrag || e.pointerId !== globeDrag.pid) return;
     const moved = globeDrag.moved;
+    const vx = globeDrag.vx;
+    const vy = globeDrag.vy;
     globeDrag = null;
     cv.classList.remove("dragging");
     if (!moved && state.view === "intro" && (lensOn || state.picked)) dismissLens();
+    else if (moved && !reduceMotion() && (Math.abs(vx) > 0.06 || Math.abs(vy) > 0.06)) {
+      inertiaVel = { x: vx * 0.82, y: vy * 0.82 };
+      globeSpinning = true;
+      cancelAnimationFrame(anim);
+      anim = requestAnimationFrame(runGlobeInertia);
+    }
   };
   cv.addEventListener("pointerup", endGlobe);
   cv.addEventListener("pointercancel", endGlobe);

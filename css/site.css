@@ -295,6 +295,20 @@ html[lang="zh"] .hood {
 .swipe.is-incoming { z-index: 9; }
 .swipe.is-dragging { cursor: grabbing; }
 .swipe img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.swipe.is-multi { cursor: pointer; }
+.deck-photo-count {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  background: rgba(251, 250, 247, .92);
+  color: var(--ink);
+  font-size: 12px;
+  letter-spacing: .04em;
+  padding: 5px 8px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 
 .ph {
   position: absolute;
@@ -497,6 +511,7 @@ html[lang="zh"] .tray-hint {
 }
 .pc-media, .pc-media img, .pc-shade { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pc-media img { object-fit: cover; display: block; }
+.postcard.is-multi .pc-media img { cursor: pointer; }
 .pc-nav {
   position: absolute;
   top: 36%;
@@ -532,7 +547,9 @@ html[lang="zh"] .tray-hint {
   display: flex;
   justify-content: center;
   gap: 7px;
+  pointer-events: none;
 }
+.pc-dot { pointer-events: auto; }
 .pc-dot {
   width: 7px;
   height: 7px;

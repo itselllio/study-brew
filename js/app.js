@@ -129,7 +129,8 @@ const state = {
   userScrolled: false,
   pc: null,
   picked: null,
-  hood: {}
+  hood: {},
+  deckPhoto: {}
 };
 
 /* Neighborhood groups, matched on area_en. Empty cities (Shanghai) get no bar. */
@@ -137,7 +138,8 @@ const HOODS = {
   Hangzhou: [
     { id: "shangcheng", zh: "上城", en: "Shangcheng", areas: ["Shangcheng District"] },
     { id: "gongshu", zh: "拱墅", en: "Gongshu", areas: ["Gongshu District"] },
-    { id: "xihu", zh: "西湖", en: "West Lake", areas: ["Xihu District"] }
+    { id: "xihu", zh: "西湖", en: "West Lake", areas: ["Xihu District"] },
+    { id: "fuyang", zh: "富阳", en: "Fuyang", areas: ["Fuyang District"] }
   ],
   Michigan: [
     { id: "downtown", zh: "市中心", en: "Downtown", areas: ["Ann Arbor · Downtown", "Ann Arbor · Main Street"] },
@@ -242,6 +244,33 @@ function cafePhotos(c) {
 function photoSrc(c) {
   const photos = cafePhotos(c);
   return photos.length ? "images/" + photos[0] + ".jpg" : "";
+}
+function cafePhotoIndex(c) {
+  const photos = cafePhotos(c);
+  if (!photos.length) return 0;
+  const i = state.deckPhoto[c.id] || 0;
+  return ((i % photos.length) + photos.length) % photos.length;
+}
+function deckPhotoSrc(c) {
+  const photos = cafePhotos(c);
+  if (!photos.length) return "";
+  return "images/" + photos[cafePhotoIndex(c)] + ".jpg";
+}
+function syncDeckPhotoUi(cafe) {
+  const photos = cafePhotos(cafe);
+  const card = document.querySelector("#stack .swipe.is-top");
+  if (!card || !cafe) return;
+  const img = card.querySelector("img");
+  const src = deckPhotoSrc(cafe);
+  if (img && src) img.src = src;
+  const count = card.querySelector(".deck-photo-count");
+  if (count && photos.length > 1) count.textContent = (cafePhotoIndex(cafe) + 1) + " / " + photos.length;
+}
+function stepDeckPhoto(cafe) {
+  const photos = cafePhotos(cafe);
+  if (!cafe || photos.length < 2) return;
+  state.deckPhoto[cafe.id] = (cafePhotoIndex(cafe) + 1) % photos.length;
+  syncDeckPhotoUi(cafe);
 }
 function preloadStems(stems) {
   stems.forEach(stem => {
@@ -896,7 +925,14 @@ function renderDeck(opts) {
 function refreshCardText(card, cafe) {
   const img = card.querySelector("img");
   const name = cafeName(cafe);
-  if (img) img.alt = name;
+  if (img) {
+    img.alt = name;
+    const src = deckPhotoSrc(cafe);
+    if (src && img.getAttribute("src") !== src) img.src = src;
+  }
+  const photos = cafePhotos(cafe);
+  const count = card.querySelector(".deck-photo-count");
+  if (count && photos.length > 1) count.textContent = (cafePhotoIndex(cafe) + 1) + " / " + photos.length;
   const el = card.querySelector(".ph-name");
   if (el) {
     el.textContent = name;
@@ -1043,9 +1079,12 @@ function saveButtonHtml(c) {
   return `<button type="button" class="save-btn${on ? " is-on" : ""}" data-act="save" aria-pressed="${on ? "true" : "false"}" aria-keyshortcuts="Space Enter">${esc(on ? t.saved : t.keep)}</button>`;
 }
 function photoCard(c) {
-  const src = photoSrc(c);
-  return `<article class="swipe is-top${src ? "" : " is-plain"}" data-id="${esc(c.id)}">${
-    src ? `<img src="${src}" alt="${esc(cafeName(c))}" draggable="false">` : phHtml(c)
+  const src = deckPhotoSrc(c);
+  const photos = cafePhotos(c);
+  const multi = photos.length > 1;
+  const count = multi ? `<span class="deck-photo-count">${cafePhotoIndex(c) + 1} / ${photos.length}</span>` : "";
+  return `<article class="swipe is-top${src ? "" : " is-plain"}${multi ? " is-multi" : ""}" data-id="${esc(c.id)}">${
+    src ? `<img src="${src}" alt="${esc(cafeName(c))}" draggable="false">${count}` : phHtml(c)
   }</article>`;
 }
 function metaHtml(c) {
@@ -1160,7 +1199,9 @@ function renderTray() {
 function openPostcard(ids, id) {
   const list = ids.filter(x => cafeById(x));
   const i = Math.max(0, list.indexOf(id));
-  state.pc = { ids: list, i, photo: 0 };
+  const opened = cafeById(list[i]);
+  const startPhoto = state.view === "deck" && opened ? cafePhotoIndex(opened) : 0;
+  state.pc = { ids: list, i, photo: startPhoto };
   if (state.view === "deck") {
     const at = visibleCafes(state.city).findIndex(c => c.id === list[i]);
     if (at >= 0) state.deckAt[state.city] = at;
@@ -1173,12 +1214,19 @@ function openPostcard(ids, id) {
   if (state.view === "city") setActive(list[i], true);
 }
 function closePostcard() {
+  rememberPostcardPhoto();
   const el = $("postcard");
   el.classList.remove("on");
   el.hidden = true;
   el.innerHTML = "";
   state.pc = null;
   if (state.view === "deck") renderDeck();
+}
+function rememberPostcardPhoto() {
+  const pc = state.pc;
+  if (!pc) return;
+  const cafe = cafeById(pc.ids[pc.i]);
+  if (cafe) state.deckPhoto[cafe.id] = pc.photo || 0;
 }
 function stepPostcard(dir) {
   const pc = state.pc;
@@ -1208,6 +1256,7 @@ function stepPhoto(dir) {
   });
   const count = document.querySelector("#postcard .pc-count");
   if (count) count.textContent = (pc.photo + 1) + " / " + photos.length;
+  rememberPostcardPhoto();
 }
 function renderPostcard() {
   const pc = state.pc;
@@ -1225,6 +1274,7 @@ function renderPostcard() {
   const multi = photos.length > 1;
   const root = $("postcard");
   root.classList.toggle("is-plain", !src);
+  root.classList.toggle("is-multi", multi);
   const name = cafeName(cafe);
   const area = cafeArea(cafe);
   const long = name.length > 16 ? " long" : "";
@@ -1707,7 +1757,12 @@ function bind() {
     if (e.target.closest("button, a")) return;
     if (!e.target.closest(".swipe, .deck-meta")) return;
     const c = currentCafe();
-    if (c) openPostcard(visibleCafes(state.city).map(x => x.id), c.id);
+    if (!c) return;
+    if (e.target.closest(".swipe") && cafePhotos(c).length > 1) {
+      stepDeckPhoto(c);
+      return;
+    }
+    openPostcard(visibleCafes(state.city).map(x => x.id), c.id);
   });
   deckMain.addEventListener("pointerdown", e => {
     if (state.view !== "deck" || state.pc || lock || e.button > 0) return;
@@ -1722,7 +1777,8 @@ function bind() {
       dy: 0,
       t: performance.now(),
       card,
-      type: e.pointerType
+      type: e.pointerType,
+      onPhoto: !!e.target.closest(".swipe")
     };
     try { deckMain.setPointerCapture(e.pointerId); } catch (err) { /* already released */ }
   });
@@ -1756,7 +1812,8 @@ function bind() {
         const c = currentCafe();
         if (c) {
           swallowClick = true;
-          openPostcard(visibleCafes(state.city).map(x => x.id), c.id);
+          if (drag.onPhoto && cafePhotos(c).length > 1) stepDeckPhoto(c);
+          else openPostcard(visibleCafes(state.city).map(x => x.id), c.id);
         }
       }
       return;
@@ -1840,15 +1897,21 @@ function bind() {
     }
   });
   $("postcard").addEventListener("click", e => {
+    if (!state.pc) return;
     const b = e.target.closest("[data-pc]");
-    if (!b || !state.pc) return;
     const cafe = cafeById(state.pc.ids[state.pc.i]);
+    if (!b) {
+      if (pcSkipClick) { pcSkipClick = false; return; }
+      if (cafe && cafePhotos(cafe).length > 1 && e.target.closest(".pc-media img")) stepPhoto(1);
+      return;
+    }
     if (b.dataset.pc === "close") closePostcard();
     else if (b.dataset.pc === "save" && cafe) toggleSavedCafe(cafe);
     else if (b.dataset.pc === "photo") stepPhoto(Number(b.dataset.dir) || 1);
     else if (b.dataset.pc === "dot") stepPhoto(Number(b.dataset.i) - (state.pc.photo || 0));
   });
   let pcDrag = null;
+  let pcSkipClick = false;
   $("postcard").addEventListener("pointerdown", e => {
     if (e.target.closest("a, button")) return;
     pcDrag = { x: e.clientX, y: e.clientY, pid: e.pointerId };
@@ -1860,8 +1923,11 @@ function bind() {
     pcDrag = null;
     const cafe = state.pc && cafeById(state.pc.ids[state.pc.i]);
     const multi = cafe && cafePhotos(cafe).length > 1;
-    if (dy > 70 && dy > Math.abs(dx)) closePostcard();
-    else if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)) {
+    if (dy > 70 && dy > Math.abs(dx)) {
+      pcSkipClick = true;
+      closePostcard();
+    } else if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)) {
+      pcSkipClick = true;
       const dir = dx < 0 ? 1 : -1;
       if (multi) stepPhoto(dir);
       else stepPostcard(dir);

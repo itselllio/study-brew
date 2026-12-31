@@ -133,13 +133,19 @@ const state = {
   deckPhoto: {}
 };
 
-/* Neighborhood groups, matched on area_en. Empty cities (Shanghai) get no bar. */
+/* Neighborhood groups, matched on area_en. A city with no cafés gets no bar. */
 const HOODS = {
   Hangzhou: [
     { id: "shangcheng", zh: "上城", en: "Shangcheng", areas: ["Shangcheng District"] },
     { id: "gongshu", zh: "拱墅", en: "Gongshu", areas: ["Gongshu District"] },
     { id: "xihu", zh: "西湖", en: "West Lake", areas: ["Xihu District"] },
     { id: "fuyang", zh: "富阳", en: "Fuyang", areas: ["Fuyang District"] }
+  ],
+  Shanghai: [
+    { id: "xuhui", zh: "徐汇", en: "Xuhui", areas: ["Xuhui District"] },
+    { id: "huangpu", zh: "黄浦", en: "Huangpu", areas: ["Huangpu District"] },
+    { id: "jingan", zh: "静安", en: "Jing'an", areas: ["Jing'an District"] },
+    { id: "changning", zh: "长宁", en: "Changning", areas: ["Changning District"] }
   ],
   Michigan: [
     { id: "downtown", zh: "市中心", en: "Downtown", areas: ["Ann Arbor · Downtown", "Ann Arbor · Main Street"] },

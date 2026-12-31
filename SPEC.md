@@ -34,7 +34,7 @@ python3 -m http.server 8765
 
 A neighborhood bar sits under the nav, above the deck and the city page. It is hidden on the globe, and hidden when a city has no cafés. Each control uses only the active language: `全部` then the Chinese group names in 中文 mode, and `All` then the English group names in EN mode. Switching `中 / EN` redraws the bar and keeps the selected group. Choosing one keeps the deck, the list, and the pins to that group, puts the deck back on the first café in the group, and flies the map to those pins. Pins outside the group leave the map. The tile style does not change. 全部 / All fits the whole city again. Saved cafés stay in the tray either way. The groups live in `js/app.js` and match `area_en`.
 
-Cities with no cafés (Shanghai, until some are added) show a short "coming soon" card. Adding cafés is data only.
+A city with no cafés shows a short "coming soon" card. Adding cafés is data only.
 
 ## Data
 
@@ -135,5 +135,5 @@ Palette, kept from the previous page: paper `#FBFAF7`, ink `#141414`, muted `#8C
 ## Later
 
 - A real walking order inside `planRoute`.
-- Shanghai cafés, which are data only once the city exists.
+- More cafés for cities that already have a list.
 - Intro paragraphs, which are data only once `intro_zh` / `intro_en` are filled in.

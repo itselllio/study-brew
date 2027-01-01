@@ -503,15 +503,12 @@ function sizes() {
   cv.style.width = W + "px";
   cv.style.height = H + "px";
   proj.scale(R).translate([cx, cy]);
+  if (window.GlobePaint && GlobePaint.active) GlobePaint.resize(G);
   return true;
 }
 function disk() { ctx.beginPath(); ctx.arc(G.cx, G.cy, G.R, 0, Math.PI * 2); }
-function draw() {
-  if (!G.W) return;
-  const { W, H, R, cx, cy, dpr } = G;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, W, H);
-  proj.rotate(rot);
+function drawClassic() {
+  const { W, H, R, cx, cy } = G;
   ctx.save();
   disk();
   ctx.shadowColor = "rgba(40,35,20,.22)";
@@ -562,7 +559,37 @@ function draw() {
   ctx.strokeStyle = "rgba(50,44,32,.75)";
   ctx.lineWidth = 1.4;
   ctx.stroke();
+}
+function drawPaintOverlay() {
+  if (!DATA) return;
+  ctx.beginPath();
+  gpath(lifeRoute());
+  ctx.setLineDash([1, 7]);
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#C2452D";
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+function draw() {
+  if (!G.W) return;
+  const { W, H, dpr } = G;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  proj.rotate(rot);
+  if (window.GlobePaint && GlobePaint.active) {
+    GlobePaint.draw(G, rot);
+    drawPaintOverlay();
+  } else {
+    drawClassic();
+  }
   placePins();
+}
+function syncGlobePaint() {
+  if (!window.GlobePaint || !GlobePaint.active) return;
+  const hide = document.hidden || state.view !== "intro";
+  GlobePaint.setFrozen(reduceMotion());
+  GlobePaint.setPaused(hide);
 }
 const PIN_SVG = '<svg viewBox="0 0 18 26" aria-hidden="true"><path d="M9 0C4 0 0 4 0 9c0 6.5 9 17 9 17s9-10.5 9-17c0-5-4-9-9-9z" fill="#141414"/><circle cx="9" cy="9" r="3.3" fill="#FBFAF7"/></svg>';
 const pinEls = {};
@@ -1188,6 +1215,7 @@ function finishIntro() {
   state.view = "deck";
   introGen += 1;
   stopGlobeMotion();
+  syncGlobePaint();
   clearTimeout(introTimer);
   const intro = $("intro");
   const deck = $("deck");
@@ -2204,6 +2232,7 @@ function showGlobe() {
   sizes();
   rot = targetRot(state.city);
   draw();
+  syncGlobePaint();
 }
 function bind() {
   $("homeBtn").addEventListener("click", () => {
@@ -2526,6 +2555,7 @@ function bind() {
       wheelAcc = 0;
     }
   }, { passive: false });
+  document.addEventListener("visibilitychange", () => { syncGlobePaint(); });
   window.addEventListener("resize", () => {
     if (state.view === "intro") {
       sizes();
@@ -2636,6 +2666,16 @@ async function boot() {
     DATA = await cafesRes.json();
     TAGS = DATA.tags || {};
     LAND = landRes.ok ? prepareLand(await landRes.json()) : null;
+    if (window.GlobePaint) {
+      await GlobePaint.init({
+        canvas: $("globePaint"),
+        land: LAND,
+        frozen: reduceMotion(),
+        onFrame: () => { if (state.view === "intro" && G.W) draw(); },
+        onFallback: () => { if (state.view === "intro" && G.W) draw(); }
+      });
+      syncGlobePaint();
+    }
   } catch (err) {
     const t = T[state.lang];
     const hint = $("hint");

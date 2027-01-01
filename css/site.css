@@ -110,7 +110,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   transition: opacity .45s ease;
   background: var(--bg);
 }
-#globe { position: absolute; inset: 0; cursor: grab; }
+#globePaint, #globe { position: absolute; inset: 0; }
+#globePaint { pointer-events: none; z-index: 0; }
+#globePaint.is-on { filter: drop-shadow(0 22px 28px rgba(40,35,20,.16)); }
+#globe { cursor: grab; z-index: 1; }
 #globe.dragging { cursor: grabbing; }
 .gpins { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 .gpin {

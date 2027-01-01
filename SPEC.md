@@ -11,6 +11,8 @@ A bilingual (中文 / English) static guide to cafés worth a whole afternoon. I
 | `index.html` | The page shell. No café data, no land geometry, no embedded fonts. |
 | `css/site.css` | All layout and the palette. |
 | `js/app.js` | Intro globe, vertical deck, saved list, postcard, city map. |
+| `js/globe-paint.js` | WebGL homepage globe surface. Falls back to the canvas drawing in `app.js` if WebGL is missing. |
+| `js/globe-paint.glsl` | Fragment shader for the marbled land and sea. Palette, flow speed, warp, and grain sit at the top. |
 | `js/route.js` | `planRoute(cafes)` — the only place a future route optimizer plugs in. |
 | `data/cafes.json` | Cities, cafés, tags. This is the file to edit. |
 | `data/land.json` | Natural Earth land, public domain, drawn on the intro globe. |
@@ -130,7 +132,7 @@ One pairing. No switcher.
 
 The Google Fonts stylesheet uses `display=swap`. Noto Serif SC is served in unicode-range slices, so the browser downloads the slices the page paints rather than the whole CJK file. If the request is blocked, the stack falls back to Palatino / Songti / STSong.
 
-Palette, kept from the previous page: paper `#FBFAF7`, ink `#141414`, muted `#8C8A86`, rule `#E4E0D8`, coffee `#8A5A3B`, map navy `#24345A`, the globe's sea and land.
+Palette, kept from the previous page: paper `#FBFAF7`, ink `#141414`, muted `#8C8A86`, rule `#E4E0D8`, coffee `#8A5A3B`, map navy `#24345A`. The homepage globe uses a marbled paint surface: warm peach land, sage sea, and a thin ink coastline. Those colors live at the top of `js/globe-paint.glsl`.
 
 ## Later
 

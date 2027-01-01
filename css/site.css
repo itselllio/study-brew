@@ -134,6 +134,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   margin: calc(var(--lr) * -1) 0 0 calc(var(--lr) * -1);
   border-radius: 50%; opacity: 0; transform: scale(.9); pointer-events: none;
   transition: opacity .45s, transform .7s cubic-bezier(.2, .8, .2, 1);
+  touch-action: none;
 }
 .lens.on { opacity: 1; transform: none; pointer-events: auto; }
 .lens .disc {
@@ -141,26 +142,60 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   background: rgba(251,250,247,.92);
   box-shadow: 0 24px 70px rgba(40,35,20,.22), inset 0 0 0 1px rgba(0,0,0,.05);
 }
-.ring { position: absolute; inset: 0; animation: spin 160s linear infinite; }
-.lens:hover .ring { animation-play-state: paused; }
-@keyframes spin { to { transform: rotate(360deg); } }
+.ring {
+  position: absolute; inset: 0;
+  transform: rotate(0deg);
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
 .thumb {
   position: absolute; left: 50%; top: 50%; width: var(--ts); height: calc(var(--ts) * 1.18);
-  margin: calc(var(--ts) * -.59) 0 0 calc(var(--ts) / -2); overflow: hidden; cursor: default;
-  box-shadow: 0 2px 6px rgba(0,0,0,.18);
+  margin: calc(var(--ts) * -.59) 0 0 calc(var(--ts) / -2); overflow: visible; cursor: default;
   transform: rotate(var(--a)) translateY(calc(var(--rr) * -1)) scale(0);
   transition: transform .8s cubic-bezier(.2, .8, .2, 1) var(--d);
 }
 .lens.on .thumb { transform: rotate(var(--a)) translateY(calc(var(--rr) * -1)) scale(1); }
+.thumb-face {
+  display: block; width: 100%; height: 100%; overflow: hidden;
+  box-shadow: 0 2px 6px rgba(0,0,0,.18);
+  transform: translateY(0) scale(1);
+  transform-origin: 50% 50%;
+}
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.thumb.is-lifted { opacity: 0; }
+.lens.on .thumb { cursor: pointer; }
+.thumb-face { transition: transform .28s ease, opacity .28s ease; }
+.ring.is-hovering .thumb:not(.is-hot) .thumb-face { opacity: .58; }
+.thumb.is-hot .thumb-face {
+  opacity: 1;
+  transform: translateY(-6px) scale(1.1);
+}
+.lens.is-focus .thumb.is-hot .thumb-face,
+.lens.is-dragging .thumb.is-hot .thumb-face,
+.lens.is-focus .ring.is-hovering .thumb .thumb-face,
+.lens.is-dragging .ring.is-hovering .thumb .thumb-face {
+  opacity: 1;
+  transform: none;
+}
 .lcenter {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: calc(var(--rr) * 1.55); text-align: center;
   display: flex; flex-direction: column; align-items: center;
+  font-family: "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
+  font-style: normal;
+  font-synthesis: none;
+}
+html[lang="zh"] .lcenter {
+  font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
 }
 .lname {
   font-weight: 400; text-transform: uppercase; letter-spacing: -.01em;
   font-size: calc(var(--lr) * .2); line-height: .95; margin: 0 0 8px;
+  font-style: normal; font-synthesis: none;
+}
+html[lang="zh"] .lname {
+  text-transform: none;
+  letter-spacing: .04em;
 }
 .lname.long {
   font-size: calc(var(--lr) * .145);
@@ -175,9 +210,66 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px rgba(20, 20, 20, .14);
 }
-.lsub { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.enter { margin-top: 14px; border-bottom: 1px solid var(--ink); padding-bottom: 2px; font-size: 12px; letter-spacing: .04em; }
+.lsub { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-style: normal; }
+html[lang="zh"] .lsub { text-transform: none; letter-spacing: .12em; }
+.enter { margin-top: 14px; border-bottom: 1px solid var(--ink); padding-bottom: 2px; font-size: 12px; letter-spacing: .04em; font-style: normal; }
 .enter:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.lens.is-focus .lcenter { opacity: 0; pointer-events: none; }
+.ring-focus {
+  position: absolute; left: 50%; top: 50%;
+  width: calc(var(--rr) * 1.28); height: calc(var(--rr) * 1.51);
+  margin: calc(var(--rr) * -.86) 0 0 calc(var(--rr) * -.64);
+  z-index: 3; pointer-events: none; opacity: 0;
+}
+.ring-focus.is-on { opacity: 1; pointer-events: auto; }
+.ring-focus img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  box-shadow: 0 10px 28px rgba(40,35,20,.28);
+}
+.ring-focus-cap {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 36px 10px 12px;
+  text-align: center;
+  background: linear-gradient(to top, rgba(251,250,247,.97) 46%, rgba(251,250,247,.78) 72%, rgba(251,250,247,0));
+  font-family: "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
+  font-style: normal; font-synthesis: none;
+  pointer-events: none;
+}
+html[lang="zh"] .ring-focus-cap {
+  font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+}
+.ring-focus-name {
+  margin: 0; font-size: 13px; line-height: 1.25; font-weight: 400;
+  font-style: normal; color: var(--ink);
+}
+.ring-focus-area {
+  margin: 2px 0 0; font-size: 11px; letter-spacing: .04em;
+  font-style: normal; color: var(--muted);
+}
+.ring-focus-go {
+  pointer-events: auto; margin-top: 6px;
+  border-bottom: 1px solid var(--ink); padding-bottom: 1px;
+  font-size: 12px; letter-spacing: .03em; font-style: normal;
+}
+.ring-focus-go:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.ring-flyer {
+  position: absolute; left: 0; top: 0; z-index: 4;
+  overflow: hidden; pointer-events: none;
+  box-shadow: 0 10px 28px rgba(40,35,20,.28);
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+.ring-flyer img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lens.is-dragging { cursor: grabbing; }
+.lens.is-dragging .thumb { cursor: grabbing; }
+
+@media (hover: hover) and (pointer: fine) {
+  .lens.on .ring:hover .thumb:not(:hover) .thumb-face { opacity: .58; }
+  .lens.on .thumb:hover .thumb-face {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.1);
+  }
+}
 
 .hint { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); color: var(--faint); z-index: 6; white-space: nowrap; font-size: 12px; letter-spacing: .04em; }
 .tagline {
@@ -957,4 +1049,5 @@ button.route-start:hover { color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
   .intro.is-leaving, .deck.is-in, .swipe, #globe, .lightbox img, .app { transition: none; animation: none; }
+  .thumb, .thumb-face, .ring-focus, .ring-flyer { transition: none; }
 }

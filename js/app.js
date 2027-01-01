@@ -18,6 +18,7 @@ const T = {
     tag2: "的咖啡馆",
     hint: "拖动地球 · 点一个城市",
     enter: n => `进入 · ${n} 家咖啡店 →`,
+    seeCafe: "去看这家 →",
     pass: "跳过",
     keep: "留下",
     keepWord: "留下",
@@ -68,6 +69,7 @@ const T = {
     tag2: "a whole afternoon",
     hint: "drag the globe · tap a city",
     enter: n => `enter · ${n} café${n === 1 ? "" : "s"} →`,
+    seeCafe: "See this café →",
     pass: "skip",
     keep: "save",
     keepWord: "save",
@@ -356,6 +358,16 @@ function collectPhotos(id, cafes) {
 }
 function cityPhotos(id) { return collectPhotos(id, cafesIn(id)); }
 function galleryPhotos(id) { return collectPhotos(id, visibleCafes(id)); }
+function cafeForPhoto(cityId, photoId) {
+  if (!photoId) return null;
+  return cafesIn(cityId).find(c => cafePhotos(c).includes(photoId)) || null;
+}
+function lensCityName(city) {
+  return state.lang === "zh" ? (city.name_zh || "") : (city.name_en || "");
+}
+function lensCitySub(city) {
+  return state.lang === "zh" ? (city.sub_zh || "") : (city.sub_en || "");
+}
 
 let hoodReveal = false;
 let hoodSig = "";
@@ -457,7 +469,7 @@ function setLang(lang) {
   renderIntroCopy();
   if (DATA) renderNav();
   renderHoods();
-  if (state.view === "intro" && lensOn) showLens();
+  if (state.view === "intro" && lensOn) refreshLensCopy();
   if (state.view === "deck") {
     renderTray();
     if (lock) deckDirty = true;
@@ -709,15 +721,342 @@ function lookAtCity(id) {
   hoverPanX = null;
   rotateTo(dest, reduceMotion() ? 0 : 820);
 }
+const RING_IDLE = 360 / 160000;
+const RING_DRAG_PX = 8;
+const RING_VEL_MAX = 0.22;
+const ring = {
+  angle: 0,
+  vel: RING_IDLE,
+  raf: 0,
+  lastT: 0,
+  paused: false,
+  dragging: false,
+  hoverAng: null,
+  hoverX: 0,
+  hoverY: 0,
+  hoverT: 0,
+  focus: null,
+  focusBusy: false,
+  flyers: []
+};
+let lensPtr = null;
+
+function wrapDeg(d) {
+  return ((d + 540) % 360 + 360) % 360 - 180;
+}
+function clampRingVel(v) {
+  return Math.max(-RING_VEL_MAX, Math.min(RING_VEL_MAX, v));
+}
+function idleRingVel() {
+  return reduceMotion() ? 0 : RING_IDLE;
+}
+function ringNode() {
+  const lens = $("lens");
+  return lens ? lens.querySelector(".ring") : null;
+}
+function applyRingTransform() {
+  const el = ringNode();
+  if (el) el.style.transform = "rotate(" + ring.angle + "deg)";
+}
+function stopRingMotion() {
+  if (ring.raf) cancelAnimationFrame(ring.raf);
+  ring.raf = 0;
+  ring.lastT = 0;
+  ring.dragging = false;
+  ring.hoverAng = null;
+  lensPtr = null;
+  const lens = $("lens");
+  if (lens) lens.classList.remove("is-dragging");
+}
+function tickRing(now) {
+  ring.raf = 0;
+  if (!lensOn || state.view !== "intro") return;
+  const dt = ring.lastT ? Math.min(34, now - ring.lastT) : 16.67;
+  ring.lastT = now;
+  if (!ring.paused && !ring.dragging) {
+    const idle = idleRingVel();
+    if (reduceMotion()) ring.vel = 0;
+    else {
+      const k = 1 - Math.pow(0.935, dt / 16.67);
+      ring.vel += (idle - ring.vel) * k;
+      if (Math.abs(ring.vel - idle) < 0.000015) ring.vel = idle;
+    }
+    ring.angle = (ring.angle + ring.vel * dt) % 360;
+    if (ring.angle < 0) ring.angle += 360;
+    applyRingTransform();
+  }
+  ring.raf = requestAnimationFrame(tickRing);
+}
+function startRingMotion() {
+  stopRingMotion();
+  ring.paused = !!ring.focus;
+  ring.vel = idleRingVel();
+  applyRingTransform();
+  ring.lastT = 0;
+  if (ringNode()) ring.raf = requestAnimationFrame(tickRing);
+}
+function lensBox() {
+  const lens = $("lens");
+  return lens ? lens.getBoundingClientRect() : null;
+}
+function pointerRingAngle(clientX, clientY) {
+  const box = lensBox();
+  if (!box) return 0;
+  return Math.atan2(clientY - (box.top + box.height / 2), clientX - (box.left + box.width / 2)) * 180 / Math.PI;
+}
+function pointerRingDelta(clientX, clientY, prevX, prevY, prevAng) {
+  const box = lensBox();
+  if (!box) return { delta: 0, ang: prevAng };
+  const cx = box.left + box.width / 2;
+  const cy = box.top + box.height / 2;
+  const dist = Math.hypot(clientX - cx, clientY - cy);
+  const ang = Math.atan2(clientY - cy, clientX - cx) * 180 / Math.PI;
+  if (dist > box.width * 0.22 && prevAng != null) return { delta: wrapDeg(ang - prevAng), ang };
+  return { delta: (clientX - prevX) * 0.42, ang };
+}
+function setRingHover(thumb) {
+  const ringEl = ringNode();
+  if (!ringEl) return;
+  ringEl.classList.toggle("is-hovering", !!thumb);
+  ringEl.querySelectorAll(".thumb.is-hot").forEach(el => {
+    if (el !== thumb) el.classList.remove("is-hot");
+  });
+  if (thumb) thumb.classList.add("is-hot");
+}
+function pointerOnRingBand(clientX, clientY) {
+  const box = lensBox();
+  if (!box) return false;
+  const dist = Math.hypot(clientX - (box.left + box.width / 2), clientY - (box.top + box.height / 2));
+  const lr = box.width / 2;
+  const rr = parseFloat(($("lens").style.getPropertyValue("--rr") || "0")) || lr * 0.62;
+  return dist >= rr * 0.78 && dist <= lr + 6;
+}
+function clearRingFlyers() {
+  ring.flyers.forEach(el => el.remove());
+  ring.flyers = [];
+}
+function thumbAngle(thumb) {
+  return ring.angle + (parseFloat(thumb.style.getPropertyValue("--a")) || 0);
+}
+function focusTargetRect() {
+  const lens = $("lens");
+  const focus = lens && lens.querySelector(".ring-focus");
+  if (!lens || !focus) return null;
+  const lr = lens.getBoundingClientRect();
+  const rr = parseFloat(lens.style.getPropertyValue("--rr")) || lr.width * 0.31;
+  const w = rr * 1.28;
+  const h = rr * 1.51;
+  return {
+    x: lr.left + lr.width / 2,
+    y: lr.top + lr.height / 2 - rr * 0.1,
+    w, h, angle: 0
+  };
+}
+function thumbPose(thumb) {
+  const face = thumb.querySelector(".thumb-face") || thumb;
+  const r = face.getBoundingClientRect();
+  return {
+    x: r.left + r.width / 2,
+    y: r.top + r.height / 2,
+    w: face.offsetWidth,
+    h: face.offsetHeight,
+    angle: thumbAngle(thumb)
+  };
+}
+function makeFlyer(src, pose, base) {
+  const el = document.createElement("div");
+  el.className = "ring-flyer";
+  const bw = (base && base.w) || pose.w;
+  const bh = (base && base.h) || pose.h;
+  el.dataset.w = String(bw);
+  el.dataset.h = String(bh);
+  el.style.width = bw + "px";
+  el.style.height = bh + "px";
+  el.innerHTML = `<img src="${esc(src)}" alt="">`;
+  $("lens").appendChild(el);
+  ring.flyers.push(el);
+  setFlyerPose(el, pose);
+  return el;
+}
+function setFlyerPose(el, pose) {
+  const lens = $("lens").getBoundingClientRect();
+  const bw = parseFloat(el.dataset.w) || pose.w;
+  const bh = parseFloat(el.dataset.h) || pose.h;
+  const x = pose.x - lens.left;
+  const y = pose.y - lens.top;
+  const sx = pose.w / bw;
+  const sy = pose.h / bh;
+  el.style.transform = "translate(" + x + "px," + y + "px) translate(-50%,-50%) rotate(" + pose.angle + "deg) scale(" + sx + "," + sy + ")";
+}
+function flyPose(el, from, to, ms, done) {
+  if (reduceMotion() || !ms) {
+    setFlyerPose(el, to);
+    if (done) done();
+    return;
+  }
+  const t0 = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - t0) / ms);
+    const e = 1 - Math.pow(1 - t, 3);
+    setFlyerPose(el, {
+      x: from.x + (to.x - from.x) * e,
+      y: from.y + (to.y - from.y) * e,
+      w: from.w + (to.w - from.w) * e,
+      h: from.h + (to.h - from.h) * e,
+      angle: from.angle + wrapDeg(to.angle - from.angle) * e
+    });
+    if (t < 1) requestAnimationFrame(step);
+    else if (done) done();
+  };
+  requestAnimationFrame(step);
+}
+function fillFocusCaption(focus) {
+  const cap = document.querySelector("#lens .ring-focus-cap");
+  if (!cap) return;
+  const cafe = focus && focus.cafeId ? cafeById(focus.cafeId) : null;
+  if (!cafe) {
+    cap.hidden = true;
+    cap.innerHTML = "";
+    return;
+  }
+  cap.hidden = false;
+  cap.innerHTML = `
+    <p class="ring-focus-name">${esc(cafeName(cafe))}</p>
+    <p class="ring-focus-area">${esc(cafeArea(cafe))}</p>
+    <button class="ring-focus-go" id="seeCafeBtn" type="button">${esc(T[state.lang].seeCafe)}</button>`;
+  const btn = $("seeCafeBtn");
+  if (btn) btn.addEventListener("click", e => {
+    e.stopPropagation();
+    finishIntro(cafe.id);
+  });
+}
+function showFocusNow(focus) {
+  const lens = $("lens");
+  const box = lens.querySelector(".ring-focus");
+  const img = box.querySelector("img");
+  img.src = "images/" + focus.photo + ".jpg";
+  fillFocusCaption(focus);
+  box.classList.add("is-on");
+  lens.classList.add("is-focus");
+  ring.paused = true;
+  ring.vel = 0;
+}
+function hideFocusNow() {
+  const lens = $("lens");
+  if (!lens) return;
+  const box = lens.querySelector(".ring-focus");
+  if (box) {
+    box.classList.remove("is-on");
+    const img = box.querySelector("img");
+    if (img) img.removeAttribute("src");
+  }
+  lens.classList.remove("is-focus");
+  lens.querySelectorAll(".thumb.is-lifted").forEach(el => el.classList.remove("is-lifted"));
+  ring.focus = null;
+  ring.paused = false;
+  ring.vel = idleRingVel();
+}
+function openRingFocus(thumb) {
+  if (!thumb || ring.focusBusy) return;
+  const photo = thumb.dataset.ringPhoto;
+  if (!photo) return;
+  const cafe = cafeForPhoto(state.city, photo);
+  const next = { photo, cafeId: cafe ? cafe.id : null, thumb };
+  const lens = $("lens");
+  if (!lens) return;
+  const prev = ring.focus;
+  const dest = focusTargetRect();
+  if (!dest) return;
+  ring.focusBusy = true;
+  ring.paused = true;
+  ring.vel = 0;
+  const jobs = [];
+  if (prev && prev.thumb && prev.thumb.isConnected) {
+    const from = focusTargetRect();
+    const back = thumbPose(prev.thumb);
+    const flyer = makeFlyer("images/" + prev.photo + ".jpg", from, from);
+    const focusEl = lens.querySelector(".ring-focus");
+    if (focusEl) focusEl.classList.remove("is-on");
+    jobs.push(new Promise(resolve => flyPose(flyer, from, back, 380, () => {
+      prev.thumb.classList.remove("is-lifted");
+      flyer.remove();
+      resolve();
+    })));
+  }
+  thumb.classList.add("is-lifted");
+  const start = thumbPose(thumb);
+  const flyerIn = makeFlyer("images/" + photo + ".jpg", start, dest);
+  jobs.push(new Promise(resolve => flyPose(flyerIn, start, dest, 420, resolve)));
+  Promise.all(jobs).then(() => {
+    clearRingFlyers();
+    ring.focus = next;
+    showFocusNow(next);
+    ring.focusBusy = false;
+  });
+}
+function closeRingFocus(immediate) {
+  if (!ring.focus && !ring.focusBusy) return;
+  if (ring.focusBusy && !immediate) return;
+  const focus = ring.focus;
+  const lens = $("lens");
+  if (!lens) {
+    ring.focus = null;
+    ring.focusBusy = false;
+    return;
+  }
+  if (immediate || reduceMotion() || !focus || !focus.thumb || !focus.thumb.isConnected) {
+    clearRingFlyers();
+    hideFocusNow();
+    ring.focusBusy = false;
+    return;
+  }
+  ring.focusBusy = true;
+  const from = focusTargetRect();
+  const back = thumbPose(focus.thumb);
+  const flyer = makeFlyer("images/" + focus.photo + ".jpg", from, from);
+  const box = lens.querySelector(".ring-focus");
+  if (box) box.classList.remove("is-on");
+  flyPose(flyer, from, back, 380, () => {
+    clearRingFlyers();
+    hideFocusNow();
+    ring.focusBusy = false;
+  });
+}
+function refreshLensCopy() {
+  if (!lensOn || !DATA) return;
+  const city = cityById(state.city);
+  if (!city) return;
+  const name = lensCityName(city);
+  const nameEl = document.querySelector("#lens .lname");
+  const subEl = document.querySelector("#lens .lsub");
+  const enter = $("enterBtn");
+  if (nameEl) {
+    nameEl.textContent = name;
+    nameEl.classList.toggle("long", name.length > 12);
+  }
+  if (subEl) subEl.textContent = lensCitySub(city);
+  if (enter) enter.textContent = T[state.lang].enter(cafesIn(city.id).length);
+  if (ring.focus) fillFocusCaption(ring.focus);
+}
 function hideLens() {
   const el = $("lens");
+  stopRingMotion();
+  clearRingFlyers();
+  ring.focus = null;
+  ring.focusBusy = false;
+  ring.paused = false;
+  ring.angle = 0;
   if (!el) return;
-  el.classList.remove("on");
+  el.classList.remove("on", "is-focus", "is-dragging");
   lensOn = false;
   placePins();
 }
 function dismissLens() {
   if (state.view !== "intro") return;
+  if (ring.focus || ring.focusBusy) {
+    closeRingFocus();
+    return;
+  }
   if (!lensOn && !state.picked) return;
   introGen += 1;
   stopGlobeMotion();
@@ -738,7 +1077,13 @@ function showLens() {
   const rr = n ? lr - ts * 0.6 - 12 : lr * 0.72;
   const p = proj(city.geo);
   const lens = $("lens");
-  const gname = globeName(city);
+  const gname = lensCityName(city);
+  stopRingMotion();
+  clearRingFlyers();
+  ring.focus = null;
+  ring.focusBusy = false;
+  ring.paused = false;
+  lens.classList.remove("is-focus", "is-dragging");
   lens.classList.toggle("is-bare", n === 0 && cafesIn(city.id).length > 0);
   lens.style.left = p[0] + "px";
   lens.style.top = p[1] + "px";
@@ -748,20 +1093,29 @@ function showLens() {
   let thumbs = "";
   for (let i = 0; i < n; i++) {
     const id = ids[i % ids.length];
-    thumbs += `<span class="thumb" style="--a:${(360 * i / n).toFixed(2)}deg;--d:${i * 32}ms"><img src="images/${esc(id)}.jpg" alt=""></span>`;
+    const cafe = cafeForPhoto(city.id, id);
+    thumbs += `<span class="thumb" data-ring-photo="${esc(id)}"${cafe ? ` data-cafe="${esc(cafe.id)}"` : ""} style="--a:${(360 * i / n).toFixed(2)}deg;--d:${i * 32}ms"><span class="thumb-face"><img src="images/${esc(id)}.jpg" alt=""></span></span>`;
   }
   lens.innerHTML = `
     <div class="disc"></div>
     <div class="ring">${thumbs}</div>
     <div class="lcenter">
       <h1 class="lname${gname.length > 12 ? " long" : ""}">${esc(gname)}</h1>
-      <div class="lsub">${esc(city.sub_en || "")}</div>
+      <div class="lsub">${esc(lensCitySub(city))}</div>
       <button class="enter" id="enterBtn" type="button">${t.enter(cafesIn(city.id).length)}</button>
+    </div>
+    <div class="ring-focus">
+      <img alt="">
+      <div class="ring-focus-cap" hidden></div>
     </div>`;
   $("enterBtn").addEventListener("click", e => { e.stopPropagation(); finishIntro(); });
   lensOn = true;
+  applyRingTransform();
   placePins();
-  requestAnimationFrame(() => requestAnimationFrame(() => lens.classList.add("on")));
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    lens.classList.add("on");
+    if (n) startRingMotion();
+  }));
 }
 function selectGlobe(id, ms) {
   if (!DATA || state.view !== "intro") return;
@@ -799,7 +1153,7 @@ function startIntro() {
   draw();
   if (!reduce) rotateTo(dest, 1100);
 }
-function finishIntro() {
+function finishIntro(cafeId) {
   if (!DATA || state.view !== "intro") return;
   state.view = "deck";
   introGen += 1;
@@ -808,6 +1162,12 @@ function finishIntro() {
   const intro = $("intro");
   const deck = $("deck");
   hideLens();
+  if (cafeId) {
+    state.hood[state.city] = "";
+    hoodSig = "";
+    const at = visibleCafes(state.city).findIndex(c => c.id === cafeId);
+    if (at >= 0) state.deckAt[state.city] = at;
+  }
   intro.classList.add("is-leaving");
   deck.hidden = false;
   renderNav();
@@ -815,6 +1175,7 @@ function finishIntro() {
   renderTray();
   requestAnimationFrame(() => deck.classList.add("is-in"));
   setTimeout(() => {
+    if (state.view !== "deck") return;
     intro.hidden = true;
     intro.classList.remove("is-leaving");
   }, 480);
@@ -1680,6 +2041,122 @@ function showDeck(id) {
 }
 
 /* ---------- events ---------- */
+function bindLens() {
+  const lens = $("lens");
+  if (!lens || lens.dataset.wired) return;
+  lens.dataset.wired = "1";
+  lens.addEventListener("pointerdown", e => {
+    if (!lensOn || e.button > 0) return;
+    if (e.target.closest("button, a, .ring-focus-go")) return;
+    e.stopPropagation();
+    const thumb = e.target.closest(".thumb");
+    lensPtr = {
+      pid: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      lastT: performance.now(),
+      lastAng: pointerRingAngle(e.clientX, e.clientY),
+      moved: false,
+      thumb,
+      onFocus: !!e.target.closest(".ring-focus"),
+      type: e.pointerType || "mouse"
+    };
+    try { lens.setPointerCapture(e.pointerId); } catch (err) { /* already released */ }
+  });
+  lens.addEventListener("pointermove", e => {
+    if (!lensOn) return;
+    if (lensPtr && e.pointerId === lensPtr.pid) {
+      const dx = e.clientX - lensPtr.x;
+      const dy = e.clientY - lensPtr.y;
+      if (!lensPtr.moved && Math.hypot(dx, dy) > RING_DRAG_PX) {
+        lensPtr.moved = true;
+        if (!lensPtr.onFocus && !ring.focus) {
+          ring.dragging = true;
+          lens.classList.add("is-dragging");
+        }
+      }
+      if (!lensPtr.moved || lensPtr.onFocus || ring.focus) return;
+      const now = performance.now();
+      const dt = Math.max(8, now - lensPtr.lastT);
+      const step = pointerRingDelta(e.clientX, e.clientY, lensPtr.lastX, lensPtr.lastY, lensPtr.lastAng);
+      ring.angle = (ring.angle + step.delta) % 360;
+      if (ring.angle < 0) ring.angle += 360;
+      ring.vel = clampRingVel(step.delta / dt);
+      lensPtr.lastX = e.clientX;
+      lensPtr.lastY = e.clientY;
+      lensPtr.lastT = now;
+      lensPtr.lastAng = step.ang;
+      applyRingTransform();
+      return;
+    }
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    if (ring.paused || ring.dragging || ring.focus || ring.focusBusy) {
+      setRingHover(null);
+      return;
+    }
+    setRingHover(e.target.closest(".thumb"));
+    if (reduceMotion()) return;
+    if (e.target.closest(".lcenter, .ring-focus, button, a")) {
+      ring.hoverAng = null;
+      return;
+    }
+    if (!pointerOnRingBand(e.clientX, e.clientY)) {
+      ring.hoverAng = null;
+      return;
+    }
+    const ang = pointerRingAngle(e.clientX, e.clientY);
+    const now = performance.now();
+    if (ring.hoverAng == null) {
+      ring.hoverAng = ang;
+      ring.hoverX = e.clientX;
+      ring.hoverY = e.clientY;
+      ring.hoverT = now;
+      return;
+    }
+    const step = pointerRingDelta(e.clientX, e.clientY, ring.hoverX, ring.hoverY, ring.hoverAng);
+    const dt = Math.max(8, now - ring.hoverT);
+    ring.hoverAng = step.ang;
+    ring.hoverX = e.clientX;
+    ring.hoverY = e.clientY;
+    ring.hoverT = now;
+    if (!step.delta) return;
+    const gain = 0.58;
+    ring.angle = (ring.angle + step.delta * gain) % 360;
+    if (ring.angle < 0) ring.angle += 360;
+    ring.vel = clampRingVel((step.delta * gain) / dt);
+    applyRingTransform();
+  });
+  const endLensPtr = e => {
+    if (!lensPtr || e.pointerId !== lensPtr.pid) return;
+    const ptr = lensPtr;
+    lensPtr = null;
+    ring.dragging = false;
+    lens.classList.remove("is-dragging");
+    if (reduceMotion()) ring.vel = 0;
+    if (ptr.moved) return;
+    if (ptr.onFocus) return;
+    if (ring.focus || ring.focusBusy) {
+      if (!ptr.thumb) closeRingFocus();
+      else if (ptr.thumb !== ring.focus.thumb) openRingFocus(ptr.thumb);
+      return;
+    }
+    if (ptr.thumb) openRingFocus(ptr.thumb);
+  };
+  lens.addEventListener("pointerup", endLensPtr);
+  lens.addEventListener("pointercancel", e => {
+    if (!lensPtr || e.pointerId !== lensPtr.pid) return;
+    lensPtr = null;
+    ring.dragging = false;
+    lens.classList.remove("is-dragging");
+    if (reduceMotion()) ring.vel = 0;
+  });
+  lens.addEventListener("pointerleave", () => {
+    ring.hoverAng = null;
+    setRingHover(null);
+  });
+}
 function showGlobe() {
   if (state.pc) closePostcard();
   closeLB();
@@ -1979,7 +2456,7 @@ function bind() {
     if (e.key === "Escape") {
       if (lbOpen) { closeLB(); return; }
       if (state.pc) { closePostcard(); return; }
-      if (state.view === "intro" && (lensOn || state.picked)) dismissLens();
+      if (state.view === "intro" && (ring.focus || ring.focusBusy || lensOn || state.picked)) dismissLens();
       if (state.view === "city" && state.routeMode) { exitRouteMode(); return; }
       return;
     }
@@ -2034,6 +2511,7 @@ function bind() {
     } else if (state.view === "city" && map) map.invalidateSize();
     revealActiveHood(document.querySelector("#hoods .hood-row"));
   });
+  bindLens();
   cv.addEventListener("pointerdown", e => {
     if (state.view !== "intro" || e.button > 0) return;
     stopGlobeMotion();
@@ -2098,7 +2576,7 @@ function bind() {
     const vy = globeDrag.vy;
     globeDrag = null;
     cv.classList.remove("dragging");
-    if (!moved && state.view === "intro" && (lensOn || state.picked)) dismissLens();
+    if (!moved && state.view === "intro" && (ring.focus || ring.focusBusy || lensOn || state.picked)) dismissLens();
     else if (moved && !reduceMotion() && (Math.abs(vx) > 0.06 || Math.abs(vy) > 0.06)) {
       inertiaVel = { x: vx * 0.82, y: vy * 0.82 };
       globeSpinning = true;

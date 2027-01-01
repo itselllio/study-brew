@@ -18,7 +18,6 @@ const T = {
     tag2: "的咖啡馆",
     hint: "拖动地球 · 点一个城市",
     enter: n => `进入 · ${n} 家咖啡店 →`,
-    seeCafe: "去看这家 →",
     pass: "跳过",
     keep: "留下",
     keepWord: "留下",
@@ -69,7 +68,6 @@ const T = {
     tag2: "a whole afternoon",
     hint: "drag the globe · tap a city",
     enter: n => `enter · ${n} café${n === 1 ? "" : "s"} →`,
-    seeCafe: "See this café →",
     pass: "skip",
     keep: "save",
     keepWord: "save",
@@ -358,10 +356,6 @@ function collectPhotos(id, cafes) {
 }
 function cityPhotos(id) { return collectPhotos(id, cafesIn(id)); }
 function galleryPhotos(id) { return collectPhotos(id, visibleCafes(id)); }
-function cafeForPhoto(cityId, photoId) {
-  if (!photoId) return null;
-  return cafesIn(cityId).find(c => cafePhotos(c).includes(photoId)) || null;
-}
 function lensCityName(city) {
   return state.lang === "zh" ? (city.name_zh || "") : (city.name_en || "");
 }
@@ -838,19 +832,79 @@ function clearRingFlyers() {
 function thumbAngle(thumb) {
   return ring.angle + (parseFloat(thumb.style.getPropertyValue("--a")) || 0);
 }
-function focusTargetRect() {
+function clampNum(v, a, b) {
+  return Math.max(a, Math.min(b, v));
+}
+function rectsOverlap(a, b, gap) {
+  return !(a.right + gap < b.left || a.left - gap > b.right || a.bottom + gap < b.top || a.top - gap > b.bottom);
+}
+function cardRect(x, y, w, h) {
+  return { left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2 };
+}
+function coversCenterCopy(x, y, w, h) {
+  const card = cardRect(x, y, w, h);
+  return [".lname", ".lsub", ".enter"].some(sel => {
+    const el = document.querySelector("#lens " + sel);
+    if (!el) return false;
+    return rectsOverlap(card, el.getBoundingClientRect(), 8);
+  });
+}
+function enlargePose(thumb) {
+  const start = thumbPose(thumb);
+  const lens = lensBox();
+  if (!lens) return null;
+  const cx = lens.left + lens.width / 2;
+  const cy = lens.top + lens.height / 2;
+  const nav = document.querySelector(".nav");
+  const navBottom = nav ? nav.getBoundingClientRect().bottom : 0;
+  const pad = 10;
+  const minTop = Math.max(pad, navBottom + 6);
+  let scale = G.mobile ? 3.2 : 3.6;
+  let pose = null;
+  for (let step = 0; step < 8; step++) {
+    let w = start.w * scale;
+    let h = start.h * scale;
+    const maxW = window.innerWidth - pad * 2;
+    const maxH = window.innerHeight - minTop - pad;
+    if (w > maxW) { h *= maxW / w; w = maxW; }
+    if (h > maxH) { w *= maxH / h; h = maxH; }
+    const dx = start.x - cx;
+    const dy = start.y - cy;
+    const dist = Math.hypot(dx, dy) || 1;
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const lift = Math.max(12, start.w * 0.7);
+    let x = start.x + ux * lift;
+    let y = start.y + uy * lift;
+    const fit = () => {
+      x = clampNum(x, pad + w / 2, window.innerWidth - pad - w / 2);
+      y = clampNum(y, minTop + h / 2, window.innerHeight - pad - h / 2);
+    };
+    fit();
+    let guard = 0;
+    while (coversCenterCopy(x, y, w, h) && guard++ < 24) {
+      x += ux * 4;
+      y += uy * 4;
+      fit();
+      if (coversCenterCopy(x, y, w, h) && guard > 8) break;
+    }
+    if (!coversCenterCopy(x, y, w, h)) {
+      pose = { x, y, w, h, angle: 0 };
+      break;
+    }
+    scale *= 0.9;
+  }
+  return pose || { x: start.x, y: start.y, w: start.w * 2.6, h: start.h * 2.6, angle: 0 };
+}
+function placeFocusCard(pose) {
   const lens = $("lens");
-  const focus = lens && lens.querySelector(".ring-focus");
-  if (!lens || !focus) return null;
+  const box = lens && lens.querySelector(".ring-focus");
+  if (!lens || !box || !pose) return;
   const lr = lens.getBoundingClientRect();
-  const rr = parseFloat(lens.style.getPropertyValue("--rr")) || lr.width * 0.31;
-  const w = rr * 1.28;
-  const h = rr * 1.51;
-  return {
-    x: lr.left + lr.width / 2,
-    y: lr.top + lr.height / 2 - rr * 0.1,
-    w, h, angle: 0
-  };
+  box.style.width = pose.w + "px";
+  box.style.height = pose.h + "px";
+  box.style.left = (pose.x - lr.left - pose.w / 2) + "px";
+  box.style.top = (pose.y - lr.top - pose.h / 2) + "px";
 }
 function thumbPose(thumb) {
   const face = thumb.querySelector(".thumb-face") || thumb;
@@ -910,32 +964,12 @@ function flyPose(el, from, to, ms, done) {
   };
   requestAnimationFrame(step);
 }
-function fillFocusCaption(focus) {
-  const cap = document.querySelector("#lens .ring-focus-cap");
-  if (!cap) return;
-  const cafe = focus && focus.cafeId ? cafeById(focus.cafeId) : null;
-  if (!cafe) {
-    cap.hidden = true;
-    cap.innerHTML = "";
-    return;
-  }
-  cap.hidden = false;
-  cap.innerHTML = `
-    <p class="ring-focus-name">${esc(cafeName(cafe))}</p>
-    <p class="ring-focus-area">${esc(cafeArea(cafe))}</p>
-    <button class="ring-focus-go" id="seeCafeBtn" type="button">${esc(T[state.lang].seeCafe)}</button>`;
-  const btn = $("seeCafeBtn");
-  if (btn) btn.addEventListener("click", e => {
-    e.stopPropagation();
-    finishIntro(cafe.id);
-  });
-}
 function showFocusNow(focus) {
   const lens = $("lens");
   const box = lens.querySelector(".ring-focus");
   const img = box.querySelector("img");
   img.src = "images/" + focus.photo + ".jpg";
-  fillFocusCaption(focus);
+  placeFocusCard(focus.pose);
   box.classList.add("is-on");
   lens.classList.add("is-focus");
   ring.paused = true;
@@ -960,19 +994,19 @@ function openRingFocus(thumb) {
   if (!thumb || ring.focusBusy) return;
   const photo = thumb.dataset.ringPhoto;
   if (!photo) return;
-  const cafe = cafeForPhoto(state.city, photo);
-  const next = { photo, cafeId: cafe ? cafe.id : null, thumb };
   const lens = $("lens");
   if (!lens) return;
   const prev = ring.focus;
-  const dest = focusTargetRect();
+  const start = thumbPose(thumb);
+  const dest = enlargePose(thumb);
   if (!dest) return;
+  const next = { photo, thumb, pose: dest };
   ring.focusBusy = true;
   ring.paused = true;
   ring.vel = 0;
   const jobs = [];
-  if (prev && prev.thumb && prev.thumb.isConnected) {
-    const from = focusTargetRect();
+  if (prev && prev.thumb && prev.thumb.isConnected && prev.pose) {
+    const from = prev.pose;
     const back = thumbPose(prev.thumb);
     const flyer = makeFlyer("images/" + prev.photo + ".jpg", from, from);
     const focusEl = lens.querySelector(".ring-focus");
@@ -984,7 +1018,6 @@ function openRingFocus(thumb) {
     })));
   }
   thumb.classList.add("is-lifted");
-  const start = thumbPose(thumb);
   const flyerIn = makeFlyer("images/" + photo + ".jpg", start, dest);
   jobs.push(new Promise(resolve => flyPose(flyerIn, start, dest, 420, resolve)));
   Promise.all(jobs).then(() => {
@@ -1011,7 +1044,7 @@ function closeRingFocus(immediate) {
     return;
   }
   ring.focusBusy = true;
-  const from = focusTargetRect();
+  const from = focus.pose || enlargePose(focus.thumb);
   const back = thumbPose(focus.thumb);
   const flyer = makeFlyer("images/" + focus.photo + ".jpg", from, from);
   const box = lens.querySelector(".ring-focus");
@@ -1036,7 +1069,6 @@ function refreshLensCopy() {
   }
   if (subEl) subEl.textContent = lensCitySub(city);
   if (enter) enter.textContent = T[state.lang].enter(cafesIn(city.id).length);
-  if (ring.focus) fillFocusCaption(ring.focus);
 }
 function hideLens() {
   const el = $("lens");
@@ -1093,8 +1125,7 @@ function showLens() {
   let thumbs = "";
   for (let i = 0; i < n; i++) {
     const id = ids[i % ids.length];
-    const cafe = cafeForPhoto(city.id, id);
-    thumbs += `<span class="thumb" data-ring-photo="${esc(id)}"${cafe ? ` data-cafe="${esc(cafe.id)}"` : ""} style="--a:${(360 * i / n).toFixed(2)}deg;--d:${i * 32}ms"><span class="thumb-face"><img src="images/${esc(id)}.jpg" alt=""></span></span>`;
+    thumbs += `<span class="thumb" data-ring-photo="${esc(id)}" style="--a:${(360 * i / n).toFixed(2)}deg;--d:${i * 32}ms"><span class="thumb-face"><img src="images/${esc(id)}.jpg" alt=""></span></span>`;
   }
   lens.innerHTML = `
     <div class="disc"></div>
@@ -1106,7 +1137,6 @@ function showLens() {
     </div>
     <div class="ring-focus">
       <img alt="">
-      <div class="ring-focus-cap" hidden></div>
     </div>`;
   $("enterBtn").addEventListener("click", e => { e.stopPropagation(); finishIntro(); });
   lensOn = true;
@@ -1153,7 +1183,7 @@ function startIntro() {
   draw();
   if (!reduce) rotateTo(dest, 1100);
 }
-function finishIntro(cafeId) {
+function finishIntro() {
   if (!DATA || state.view !== "intro") return;
   state.view = "deck";
   introGen += 1;
@@ -1162,12 +1192,6 @@ function finishIntro(cafeId) {
   const intro = $("intro");
   const deck = $("deck");
   hideLens();
-  if (cafeId) {
-    state.hood[state.city] = "";
-    hoodSig = "";
-    const at = visibleCafes(state.city).findIndex(c => c.id === cafeId);
-    if (at >= 0) state.deckAt[state.city] = at;
-  }
   intro.classList.add("is-leaving");
   deck.hidden = false;
   renderNav();
@@ -2047,7 +2071,7 @@ function bindLens() {
   lens.dataset.wired = "1";
   lens.addEventListener("pointerdown", e => {
     if (!lensOn || e.button > 0) return;
-    if (e.target.closest("button, a, .ring-focus-go")) return;
+    if (e.target.closest("button, a")) return;
     e.stopPropagation();
     const thumb = e.target.closest(".thumb");
     lensPtr = {
@@ -2136,9 +2160,8 @@ function bindLens() {
     lens.classList.remove("is-dragging");
     if (reduceMotion()) ring.vel = 0;
     if (ptr.moved) return;
-    if (ptr.onFocus) return;
     if (ring.focus || ring.focusBusy) {
-      if (!ptr.thumb) closeRingFocus();
+      if (ptr.onFocus || !ptr.thumb) closeRingFocus();
       else if (ptr.thumb !== ring.focus.thumb) openRingFocus(ptr.thumb);
       return;
     }

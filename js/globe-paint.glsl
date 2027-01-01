@@ -151,7 +151,8 @@ bool invertGlobe(vec2 screen, out float lon, out float lat, out vec3 viewPos) {
 }
 
 vec2 landUv(float lon, float lat) {
-  return vec2(lon / TAU + 0.5, 0.5 - lat / PI);
+  // Canvas is north-up; UNPACK_FLIP_Y puts that edge at v = 1.
+  return vec2(lon / TAU + 0.5, 0.5 + lat / PI);
 }
 
 float sampleLand(float lon, float lat) {
